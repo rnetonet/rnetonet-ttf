@@ -1,0 +1,51 @@
+name: update-sources
+
+# Once a week, checks github.com/microsoft/cascadia-code for a newer release. If there is one,
+# refreshes sources/, rebuilds both families and opens a pull request; merging it publishes a release.
+
+on:
+  schedule:
+    - cron: "17 9 * * 1"   # Mondays, 06:17 in Bahia
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  update:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v7
+
+      - name: Fetch the newest Cascadia
+        run: uv run pipeline/update_sources.py
+
+      - name: Rebuild if it changed
+        id: changed
+        run: |
+          if git diff --quiet -- sources; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            uv run pipeline/build.py
+            uv run pipeline/validate.py
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            echo "tag=$(grep -o 'Cascadia v[0-9.]*' sources/SOURCES.md | head -1 | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Open a pull request
+        if: steps.changed.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="${{ steps.changed.outputs.tag }}"
+          branch="cascadia/$tag"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git add sources rnetonetcode rnetonetmono
+          git commit -m "Cascadia $tag"
+          git push -u origin "$branch"
+          gh pr create --title "Cascadia $tag" --body "New upstream Cascadia release, rebuilt and validated by update-sources."

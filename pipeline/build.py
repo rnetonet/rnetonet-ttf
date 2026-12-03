@@ -1,107 +1,59 @@
-"""Build the `rnetonet` variable family by rebranding Cascadia Mono.
+# /// script
+# requires-python = ">=3.12"
+# dependencies = ["fonttools==4.67.0"]
+# ///
+"""Build the `rnetonetcode` and `rnetonetmono` variable families by rebranding Cascadia.
 
-One family, two files, from the two upstream Cascadia Mono variable fonts:
+Two families, two files each, from upstream Cascadia's variable fonts in `sources/`:
 
-    rnetonet/sources/CascadiaMono.ttf        -> rnetonet-Roman.ttf
-    rnetonet/sources/CascadiaMonoItalic.ttf  -> rnetonet-Italic.ttf
+    sources/CascadiaCode.ttf        -> rnetonetcode/rnetonetcode-Roman.ttf
+    sources/CascadiaCodeItalic.ttf  -> rnetonetcode/rnetonetcode-Italic.ttf
+    sources/CascadiaMono.ttf        -> rnetonetmono/rnetonetmono-Roman.ttf
+    sources/CascadiaMonoItalic.ttf  -> rnetonetmono/rnetonetmono-Italic.ttf
 
-Cascadia Mono is Cascadia Code without the programming ligatures -- upstream ships them as
-separate files whose `glyf` and `cmap` are byte-identical, differing only in `calt`, which
-carries 116 lookups in Code and 1 in Mono. Mono is the deliberate choice here: `->`, `!=` and
-`===` stay as the characters they are.
+Cascadia Mono is Cascadia Code without the programming ligatures: upstream ships them as
+separate files whose `glyf` and `cmap` are byte-identical, differing only in `calt`. So
+`rnetonetcode` has the ligatures (`->`, `!=`, `===` as connected forms) and `rnetonetmono` keeps
+them as plain characters.
 
-This is a **rebranding and default-settings pipeline**. Nothing is redrawn and nothing is
-re-hinted: the outlines, the TrueType hinting (`fpgm`/`prep`/`cvt `/`cvar` and every glyph's
-instruction stream) and the layout tables come from upstream untouched. Two things happen.
+This is a **rebranding pipeline**. Nothing is redrawn and nothing is re-hinted: outlines, the
+TrueType hinting (`fpgm`/`prep`/`cvt `/`cvar` and every glyph's instruction stream) and the layout
+tables come from upstream untouched. Two things happen.
 
-1. THE WEIGHT AXIS IS CUT DOWN TO TWO WEIGHTS AND RELABELLED.
+1. THE WEIGHT AXIS IS CUT DOWN TO REGULAR..BOLD.
 
-   Upstream's `wght` runs 200-400-700 with six named instances. This family ships lighter than
-   upstream, the same premise the JetBrains-based `rnetonet` had before it. Regular sits exactly
-   halfway between Cascadia's Light and its SemiLight; Bold is SemiLight itself.
+   Upstream's `wght` runs 200-400-700 with six named instances, and its hinting has its own
+   control values at exactly three masters: ExtraLight (200), Regular (400) and Bold (700) --
+   `cvar` peaks at normalised -1 and +1 around the 400 default. Every weight in between reads
+   interpolated control values. These families keep the two masters a reader actually uses, each
+   with hinting tuned for it:
 
-       source wght 325 (Light..SemiLight midpoint) -> output wght 400 (Regular)  -- new default
-       source wght 350 (SemiLight)                 -> output wght 700 (Bold)
+       source wght 400 (Regular, the default master) -> output wght 400 (Regular)
+       source wght 700 (Bold, the +1 master)         -> output wght 700 (Bold)
 
-   325 is a true midpoint in both senses, which is why it is spellable at all: upstream's `avar`
-   runs straight from normalised -0.5 (Light) to -0.25 (SemiLight), so the user-space midpoint
-   325 lands on design coordinate -0.50000, exactly between Light's -0.66669 and SemiLight's
-   -0.33331. Regular is therefore an interpolation rather than one of upstream's named instances;
-   Bold is SemiLight exactly.
-
-   Step one is `instancer.instantiateVariableFont` with a *range* limit, `wght=(325, 325, 350)`.
-   That keeps the font variable, restricts the axis to the 325-350 span, and moves the default
-   onto 325 -- so `glyf` now holds the midpoint outlines, `cvt ` holds the midpoint control values
-   rebased through `cvar`, and `gvar`/`HVAR`/`GDEF` carry only the deltas that reach from there
-   to SemiLight.
-
-   Step two is the relabel: `fvar`'s user-space endpoints are rewritten from 325/325/350 to
-   400/400/700. This is pure relabelling and cannot move an outline. Variation deltas live in
-   *normalised* space (-1..1) and `avar` maps normalised to normalised; the only thing an
-   `fvar` min/default/max triple decides is how a user-space number is projected onto that
-   normalised range. Both triples project 325->0.0 and 350->1.0, so every rendered instance is
-   identical -- `wght=400` renders exactly what `wght=325` did, `wght=700` exactly what 350 did,
-   and `wght=550` the midpoint either way. `validate.py` proves this by instancing both fonts at
-   matched positions and comparing every coordinate.
-
-   The relabel stays affine because the whole cut, normalised -0.375 to -0.25, sits inside that
-   one straight `avar` segment. `validate.py` re-derives the span from the source and checks the
-   middle of the axis as well as the ends, so a source whose `avar` grew a knee in here would
-   fail rather than quietly bend.
-
-   Why relabel at all: the family has to *say* Regular and Bold. Left at 300-350 the OS reads a
-   Light family -- `usWeightClass` 300, `font-weight: 400` resolving to the lighter end -- and
-   every RIBBI convention in the OpenType stack argues with the file. Relabelled, `font-weight:
-   400` is the Regular, `700` is the Bold, and the span between them stays continuously variable.
-
-   The Regular/Bold contrast this buys is small on purpose: 1.1116x the ink (outline area over
-   the 62 ASCII alphanumerics, source instanced at 350 vs 325). That is deliberately close to the
-   1.1203x the JetBrains-based family this replaces shipped -- the light-bold preference that
-   family was tuned around is the point, and anchoring Regular at the midpoint rather than at
-   Light is what buys it while keeping Bold on a real upstream master.
+   `instancer.instantiateVariableFont(font, {"wght": (400, 400, 700)})` keeps the font variable
+   and drops the ExtraLight side of the axis. The default does not move, so `glyf` and `cvt ` stay
+   the upstream Regular master as drawn, and `gvar`/`cvar`/`HVAR`/`GDEF` keep the deltas that
+   reach Bold. No relabelling is needed: user space 400..700 is upstream's own 400..700.
 
 2. THE METADATA IS REBRANDED. Family, subfamily, unique ID, full name, PostScript name and the
-   variations PostScript prefix (nameID 25) are rewritten; `fvar` gets two named instances;
-   `STAT` is rebuilt with a two-value `wght` axis and an `ital` axis; `OS/2` and `head` get the
-   weight class and style bits that go with a Regular default.
+   variations PostScript prefix (nameID 25) are rewritten; `fvar` gets two named instances
+   (Regular, Bold); `STAT` is rebuilt with a two-value `wght` axis and an `ital` axis; `OS/2` and
+   `head` get the weight class and style bits that go with a Regular default.
 
-What is NOT touched, and is checked table by table in `validate.py`: `glyf` outlines and
-instruction streams (as the same slice of design space), `fpgm`, `prep`, `gasp`, `cmap`, `post`,
-`GSUB` lookups, `GPOS`, vertical metrics (typo 1900/-480/0, win 2226/480, upem 2048 -- identical
-across both files, so line height is stable across the family), the monospace advance
-(1200), and PANOSE. PANOSE weight stays at 6 (Medium) deliberately: it describes the weight the
-font *declares*, which after the relabel is 400, not the master it was cut from.
+OFL compliance: Cascadia ships under the SIL OFL 1.1 with Reserved Font Name "Cascadia Code".
+The families are renamed, so the reserved name is not used. Copyright (nameID 0), licence (13),
+licence URL (14) and the author/vendor acknowledgements (8, 9, 11, 12) are preserved verbatim;
+the trademark line (7) is dropped, since these files are not Cascadia. `sources/LICENSE` travels
+with the release zips.
 
-Three things do change as a consequence of restricting the axis, each of them correct:
-
-    cvt /cvar   `cvt ` is rebased onto the new default via `cvar`; `cvar` keeps only the
-                Light->SemiLight deltas. The hinting *program* (`fpgm`/`prep`, and every glyph's
-                bytecode) is byte-identical -- only the control values it reads move, which is
-                exactly what a variable font's hinting is supposed to do at a new default.
-    hmtx/hhea   advances stay 1200 everywhere; left side bearings follow the Light outlines, and
-                `hhea`'s derived min/max fields follow the bearings.
-    GSUB rvrn   dropped, with its 2 lookups. `rvrn` is upstream's required-variation feature and
-                its condition sets cover normalised design 0.0-1.0, i.e. `wght` 400-700 in source
-                terms. Our whole range sits at design -0.500..-0.333, below every condition, so
-                the feature could never fire here. `calt`, `rclt`, `rlig`, the `ssXX` sets and
-                every other feature come through with their lookups intact.
-
-OFL compliance: Cascadia ships under an SIL OFL 1.1-based licence. Copyright (nameID 0), the
-full licence (13) and licence URL (14) are preserved verbatim, as are the author/vendor
-acknowledgements (8 "Saja Typeworks", 9 "Aaron Bell", 11/12) -- clause 4 permits exactly that.
-The family is renamed, so clause 3 (Reserved Font Name) cannot bite whether or not Microsoft
-reserved "Cascadia". The trademark line (nameID 7, "Cascadia Code is a trademark of the
-Microsoft group of companies") is dropped, since these files are not Cascadia Code. No licence
-text is altered (clause 5).
-
-Filenames avoid the `Family[wght].ttf` convention on purpose: a literal `[wght]` in a filename
-is a glob bracket expression and quietly breaks shell and Python globbing. `-Roman`/`-Italic`
-mirrors upstream's own `CascadiaMonoRoman` variations prefix and globs cleanly.
+Filenames avoid the `Family[wght].ttf` convention on purpose: a literal `[wght]` is a glob
+bracket expression and quietly breaks shell and Python globbing.
 
 Usage:
-    python pipeline/build.py
+    uv run pipeline/build.py
 
-Run `python pipeline/validate.py` afterwards to check the two outputs.
+Run `uv run pipeline/validate.py` afterwards to check the outputs.
 """
 
 import os
@@ -113,18 +65,20 @@ from fontTools.varLib import instancer
 
 # Repo root, resolved from this file so the pipeline runs from any working directory.
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-FAMILY = "rnetonet"
-SRC_DIR = os.path.join(REPO, FAMILY, "sources")
-OUT_DIR = os.path.join(REPO, FAMILY)
+SRC_DIR = os.path.join(REPO, "sources")
+# family: (roman source, italic source)
+FAMILIES = {
+    "rnetonetcode": ("CascadiaCode.ttf", "CascadiaCodeItalic.ttf"),
+    "rnetonetmono": ("CascadiaMono.ttf", "CascadiaMonoItalic.ttf"),
+}
 WINDOWS = (3, 1, 0x409)
 
 ITALIC, BOLD, REGULAR, USE_TYPO, WWS = 1 << 0, 1 << 5, 1 << 6, 1 << 7, 1 << 8
 ELIDABLE = 0x2
 
-# The cut. Source coordinates are Cascadia's named instances; output coordinates are the RIBBI
-# weight classes they get relabelled to. Nothing between these two numbers is interpolated by us
-# -- the span is upstream's own design space, just addressed under different user-space labels.
-SRC_REGULAR, SRC_BOLD = 325, 350   # Light..SemiLight midpoint, Cascadia SemiLight
+# The cut: upstream's own Regular and Bold masters, the two weights with hinting control values
+# of their own. Source and output user space coincide, so the axis needs no relabelling.
+SRC_REGULAR, SRC_BOLD = 400, 700   # Cascadia Regular (default master), Cascadia Bold (master)
 OUT_REGULAR, OUT_BOLD = 400, 700   # our Regular, our Bold
 
 # Names that describe Cascadia and must not survive the rename. 1-6 are rewritten; 7 is the
@@ -153,14 +107,18 @@ ITALIC_ITAL = dict(value=1, name="Italic")
 # One entry per output file. `instances` is (subfamily label, PostScript suffix, output wght);
 # the first is the default instance and reuses nameIDs 2 and 6 rather than minting new records,
 # which is what the OpenType spec asks for and what readers expect to find there.
-CUTS = [
-    dict(source="CascadiaMono.ttf", suffix="Roman", subfamily="Regular", ps_suffix="Regular",
-         italic=False, prefix="Roman", stat_ital=ROMAN_ITAL,
-         instances=[("Regular", "Regular", OUT_REGULAR), ("Bold", "Bold", OUT_BOLD)]),
-    dict(source="CascadiaMonoItalic.ttf", suffix="Italic", subfamily="Italic", ps_suffix="Italic",
-         italic=True, prefix="Italic", stat_ital=ITALIC_ITAL,
-         instances=[("Italic", "Italic", OUT_REGULAR), ("Bold Italic", "BoldItalic", OUT_BOLD)]),
-]
+def cuts(family, roman, italic):
+    return [
+        dict(family=family, source=roman, suffix="Roman", subfamily="Regular", ps_suffix="Regular",
+             italic=False, prefix="Roman", stat_ital=ROMAN_ITAL,
+             instances=[("Regular", "Regular", OUT_REGULAR), ("Bold", "Bold", OUT_BOLD)]),
+        dict(family=family, source=italic, suffix="Italic", subfamily="Italic", ps_suffix="Italic",
+             italic=True, prefix="Italic", stat_ital=ITALIC_ITAL,
+             instances=[("Italic", "Italic", OUT_REGULAR), ("Bold Italic", "BoldItalic", OUT_BOLD)]),
+    ]
+
+
+CUTS = [cut for family, sources in FAMILIES.items() for cut in cuts(family, *sources)]
 
 
 def referenced_name_ids(font):
@@ -202,6 +160,7 @@ def label(name, string):
 
 
 def build(cut):
+    family = cut["family"]
     source = cut["source"]
     src_path = os.path.join(SRC_DIR, source)
     # recalcTimestamp=False makes the build byte-reproducible. fontTools stamps `head.modified`
@@ -215,23 +174,18 @@ def build(cut):
     # labels exist upstream are what must survive the 256+ purge.
     keep = referenced_name_ids(font)
 
-    # 1. Cut the axis down to Light..SemiLight and move the default onto Light.
+    # 1. Cut the axis down to Regular..Bold. The default stays on upstream's Regular master.
     #
-    # optimize=False turns off IUP delta re-optimization. That is not a performance choice: IUP
-    # optimization drops deltas that interpolation can reproduce to within half a unit, and that
-    # tolerance stacks on top of the rounding the default rebase already costs. Measured over
-    # every point of every glyph, against the source pinned at the matching position:
-    #     optimize=True   max 2 units off at the Bold end   595KB
-    #     optimize=False  max 1 unit off anywhere           633KB
-    # One unit (1/2048 em) is the floor, not a tunable: upstream did not draw Light on integer
-    # coordinates -- it is an interpolation of Cascadia's masters -- so rebasing the default onto
-    # it must round, and the Bold deltas then round against that rounded default. Paying 6% file
-    # size to keep the whole axis at the floor is worth it for a pipeline whose promise is that
-    # nothing was redrawn; a lossy re-encode is exactly the kind of thing it must not do.
+    # optimize=False turns off IUP delta re-optimization: it may drop deltas that interpolation
+    # reproduces to within half a unit, and this pipeline promises that nothing is redrawn.
     instancer.instantiateVariableFont(
         font, {"wght": (SRC_REGULAR, SRC_REGULAR, SRC_BOLD)}, inplace=True,
         optimize=False, updateFontNames=False,
     )
+    # fontTools packs GSUB/GPOS with HarfBuzz's repacker when uharfbuzz is importable, and the
+    # bytes then differ (the content does not). Always use fontTools' own packer so the build is
+    # byte-reproducible whatever happens to be installed.
+    font.cfg["fontTools.ttLib.tables.otBase:USE_HARFBUZZ_REPACKER"] = False
 
     name, os2, head, fvar = font["name"], font["OS/2"], font["head"], font["fvar"]
 
@@ -240,26 +194,26 @@ def build(cut):
     id3 = name.getDebugName(3) or ""
     ver_num = (id3.split(";")[0] if id3.split(";")[0]
                else version.replace("Version ", "").split(";")[0].strip())
-    ps_name = f"{FAMILY}-{cut['ps_suffix']}"
+    ps_name = f"{family}-{cut['ps_suffix']}"
     vend = vendor_id(os2)
 
     drop = DROP_IDS | {i for i in range(256, 32768) if i not in keep}
     name.names = [r for r in name.names if r.nameID not in drop]
     for name_id, value in (
-        (1, FAMILY),
+        (1, family),
         (2, cut["subfamily"]),
         (3, f"{ver_num};{vend};{ps_name}"),
-        (4, f"{FAMILY} {cut['subfamily']}"),
+        (4, f"{family} {cut['subfamily']}"),
         (5, version),
         (6, ps_name),
         # nameID 25 prefixes the PostScript name of any instance that has none of its own, so it
         # must be alphanumeric and must not collide with nameID 6 for a different style.
-        (25, f"{FAMILY}{cut['prefix']}"),
+        (25, f"{family}{cut['prefix']}"),
     ):
         name.setName(value, name_id, *WINDOWS)
 
-    # 2. Relabel the axis into RIBBI user space. Normalised space is untouched, so no outline
-    #    moves -- see the module docstring.
+    # 2. Name the axis and set the two named instances. Source and output user space coincide
+    #    (400..700), so the endpoints are only asserted, not moved.
     axis = next(a for a in fvar.axes if a.axisTag == "wght")
     assert (axis.minValue, axis.defaultValue, axis.maxValue) == (SRC_REGULAR, SRC_REGULAR, SRC_BOLD)
     axis.minValue, axis.defaultValue, axis.maxValue = OUT_REGULAR, OUT_REGULAR, OUT_BOLD
@@ -274,7 +228,7 @@ def build(cut):
             instance.postscriptNameID = 6
         else:
             instance.subfamilyNameID = label(name, style)
-            instance.postscriptNameID = label(name, f"{FAMILY}-{ps_suffix}")
+            instance.postscriptNameID = label(name, f"{family}-{ps_suffix}")
         fvar.instances.append(instance)
 
     # 3. Style bits. The default instance is the Regular (or the Regular Italic), so no file is
@@ -307,10 +261,12 @@ def build(cut):
     if "DSIG" in font:                       # invalidated by any edit; instancer drops it already
         del font["DSIG"]
 
-    out = f"{FAMILY}-{cut['suffix']}.ttf"
-    font.save(os.path.join(OUT_DIR, out))
+    out = f"{family}-{cut['suffix']}.ttf"
+    out_dir = os.path.join(REPO, family)
+    os.makedirs(out_dir, exist_ok=True)
+    font.save(os.path.join(out_dir, out))
     print(
-        f"{source:<26} -> {out:<26} "
+        f"{source:<26} -> {family}/{out:<26} "
         f"wght={axis.minValue:.0f}-{axis.defaultValue:.0f}-{axis.maxValue:.0f} "
         f"w={os2.usWeightClass} "
         f"inst={[name.getDebugName(i.subfamilyNameID) for i in fvar.instances]} "
@@ -321,7 +277,6 @@ def build(cut):
 
 
 def main():
-    os.makedirs(OUT_DIR, exist_ok=True)
     for cut in CUTS:
         build(cut)
 

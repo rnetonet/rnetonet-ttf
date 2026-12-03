@@ -1,77 +1,53 @@
-"""Validate the built `rnetonet` family. Acceptance gate for `build.py`.
+# /// script
+# requires-python = ">=3.12"
+# dependencies = [
+#     "fonttools==4.67.0",
+#     "uharfbuzz==0.57.0",
+#     "opentype-sanitizer==9.2.0",
+#     "fontbakery==1.1.0",
+# ]
+# ///
+"""Validate the built `rnetonetcode` and `rnetonetmono` families. Acceptance gate for `build.py`.
 
-Five stages, each of which can fail the run (non-zero exit) so this doubles as a CI gate:
+Five stages, each of which can fail the run (non-zero exit), so this doubles as a CI gate:
 
-1. OTS (OpenType Sanitizer) must accept every output -- the hard "will browsers and rasterizers
-   actually load this" bar.
+1. OTS (OpenType Sanitizer) must accept every output.
 
-2. Build scope. `build.py` cuts the weight axis down to the span between the Light/SemiLight
-   midpoint and SemiLight, relabels that span as 400..700, and rebrands the metadata. Nothing else. Byte-identity is the
-   wrong test for most tables here -- restricting a variable axis legitimately rewrites `glyf`,
-   `gvar`, `cvt `, `cvar`, `hmtx`, `hhea` and the variation stores in `GDEF`/`GPOS` -- so the
-   scope is proved three other ways:
+2. Build scope. `build.py` cuts the weight axis down to upstream's Regular..Bold (400..700) and
+   rebrands the metadata. Nothing else. Restricting a variable axis legitimately rewrites `gvar`,
+   `cvar`, `hmtx`/`hhea` and the variation stores in `GDEF`/`GPOS`, so the scope is proved by
+   equivalence rather than byte identity:
 
-     * **Outline equivalence across the whole axis.** Both the source and the output are
-       instanced at matching positions (source 325/337.5/350 against output 400/550/700, the same
-       three points of the same design-space span) and every glyph's every coordinate is
-       compared. At the default the two must be *identical*; elsewhere they may differ by at
-       most one font unit, 1/2048 em. That one unit is a floor, not a slack budget: the Regular
-       is the midpoint between Cascadia's Light and SemiLight, so it is an interpolation and not
-       on integer coordinates -- rebasing the default onto it must round, and the Bold deltas
-       then round against that rounded default. `build.py` passes `optimize=False` to keep the
-       whole axis at that floor.
-     * **Hinting identity.** `fpgm`, `prep` and every glyph's instruction bytecode must be
-       byte-identical to the source. `cvt `/`cvar` are exempt and must not be: those are control
-       *values*, and rebasing them onto the new default through `cvar` is what a variable font's
-       hinting is supposed to do. `gasp`, `cmap` and `post` must be byte-identical too.
-     * **Layout parity.** Every GSUB/GPOS feature must survive with the same lookup count and
-       lookup types. The one feature allowed to disappear is one that had *no* lookups at the
-       default and reached the font only through `FeatureVariations` records that this cut can
-       never satisfy -- upstream's `rvrn`. That is not taken on trust: the cut's span is
-       normalised into the source's own design space and every condition set is proved disjoint
-       from it. If a source update ever moves those conditions into range, this fails loudly.
+     * **Outline equivalence across the axis.** Source and output are instanced at 400, 550 and
+       700 and every glyph's every coordinate is compared. At the default they must be identical;
+       elsewhere at most one font unit (1/2048 em) apart.
+     * **Positioning equivalence.** Every GPOS value is compared on the fully instanced tables, so
+       mark records that no string can reach are covered too.
+     * **Hinting identity.** `fpgm`, `prep`, `gasp`, `cmap`, `post` and every glyph's instruction
+       bytecode byte-identical to the source; `cvt `/`cvar` still present.
+     * **Layout parity.** Every GSUB/GPOS feature survives with the same lookup counts and types.
+       A feature may only vanish if it had no lookups at the default and reached the font only
+       through `FeatureVariations` records the cut can never satisfy -- proved, not assumed.
 
-3. Shaping equivalence, via HarfBuzz -- the check that actually matters for a coding font.
-   A corpus of operators, prose, accented and combining-mark text, RTL and box drawing, plus a
-   generated `base + mark` probe for every combining mark the font maps, is shaped through the
-   source and through the output at both ends of the axis; the glyph *names* must match exactly
-   and the positions to within the same one-unit floor. The generated probes are there because
-   the prose alone left most of Cascadia's 319 GPOS mark records unexercised. Then the ligature policy is
-   asserted behaviourally: this family is cut from Cascadia *Mono*, so `-> => != === <=>` and
-   friends must come out as plain characters at both weights.
+3. Shaping equivalence, via HarfBuzz: a corpus of operators, prose, accented and combining-mark
+   text, RTL and box drawing, plus a `base + mark` probe for every combining mark, is shaped
+   through source and output at both ends of the axis; glyph names must match exactly and
+   positions within the one-unit floor. Then the ligature policy is asserted behaviourally:
+   `rnetonetmono` must leave `-> => != ===` and friends as plain characters, `rnetonetcode` must
+   ligate them.
 
-4. Structural / variable-font checks: `fvar` axis 400-400-700 with exactly two named instances,
-   the default one reusing nameIDs 2 and 6; `STAT` with a `wght` axis (Regular linked to Bold,
-   Regular elided) and an `ital` axis; RIBBI-correct names, weight class and style bits; no
-   Cascadia or Microsoft branding left in the identity strings; no NUL bytes; Windows-only name
-   records; no DSIG; integer-PPEM `head.flags` bit; uniform advance widths at both weights;
-   vertical metrics untouched and identical across both files.
+4. Structural / variable-font checks: `fvar` axis 400-400-700 with exactly two named instances
+   (the default reusing nameIDs 2 and 6); `STAT` with Regular elided and linked to Bold plus the
+   `ital` axis; RIBBI names, weight class and style bits; no Cascadia/Microsoft branding in the
+   identity names and the trademark dropped; Windows-only names without NUL bytes; no DSIG;
+   integer-PPEM bit; timestamps inherited from the source (reproducible build); monospace at both
+   weights; vertical metrics unchanged and identical across all four files.
 
-5. fontbakery `check-universal` over the family. No FAIL is tolerated beyond the known inherited
-   set (EXPECTED_FAILS).
-
-The EXPECTED_FAILS all come from upstream Cascadia Mono, not from the rebrand. That is verified,
-not assumed: the same profile over the untouched sources produces the same five, and the two
-stages of the build were measured separately -- restricting the axis adds one FAIL,
-`fvar/regular_coords_correct` (the axis says 325 while the names still say Regular), and the
-rebrand then fixes that one plus `no_mac_entries`, introducing nothing of its own.
-
-    arabic_high_hamza              upstream: U+0674 is classed as a mark in GDEF
-    case_mapping                   upstream: some cased glyphs lack round-trip case pairs
-    family/win_ascent_and_descent  upstream: win metrics don't cover the full glyph bbox
-    nested_components              upstream: composites whose components are themselves composites
-    smart_dropout                  upstream: Cascadia is VTT-hinted, and its `prep` does not carry
-                                   the ttfautohint smart-dropout instruction sequence
-
-One WARN is also expected and is *not* inherited: `points_out_of_bounds` fires on a single glyph,
-`ninepersiansuperior`, whose composite bounding box rounds a unit short of a component point once
-the default sits on the midpoint. It comes from the rounding floor above, not from the rebrand --
-the axis cut alone produces it, before any metadata is touched. Which glyph trips it depends on
-where the default lands, so expect the name to move if the cut ever does. fontbakery's own advice
-on this check is that fixing it usually does more harm than good.
+5. fontbakery `check-universal`, per family. No FAIL is tolerated beyond the set inherited from
+   upstream Cascadia (EXPECTED_FAILS).
 
 Usage:
-    python pipeline/validate.py
+    uv run pipeline/validate.py
 """
 
 import io
@@ -89,23 +65,24 @@ from fontTools.varLib import instancer
 from fontTools.varLib.models import normalizeValue, piecewiseLinearMap
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-FAMILY = "rnetonet"
-OUT_DIR = os.path.join(REPO, FAMILY)
-SRC_DIR = os.path.join(REPO, FAMILY, "sources")
+SRC_DIR = os.path.join(REPO, "sources")
+# family: (roman source, italic source, ligates?)
+FAMILIES = {
+    "rnetonetcode": ("CascadiaCode.ttf", "CascadiaCodeItalic.ttf", True),
+    "rnetonetmono": ("CascadiaMono.ttf", "CascadiaMonoItalic.ttf", False),
+}
 
 ITALIC, BOLD, REGULAR, USE_TYPO, WWS = 1 << 0, 1 << 5, 1 << 6, 1 << 7, 1 << 8
 ELIDABLE = 0x2
 
-SRC_REGULAR, SRC_BOLD = 325, 350
+SRC_REGULAR, SRC_BOLD = 400, 700
 OUT_REGULAR, OUT_BOLD = 400, 700
 
-# Fractions of the cut span to compare source against output at: both ends and the middle. The
-# ends pin the two shipped instances; the middle is what proves the relabel is affine across the
-# interior rather than merely correct at the two points anyone looks at.
+# Fractions of the cut span to compare source against output at: both ends and the middle.
 PROBES = (0.0, 0.5, 1.0)
 
-# The rounding floor from rebasing the default onto the midpoint, in font units at 2048 upem. Exact
-# equality is required at the default itself, where no interpolation happens.
+# Rounding floor away from the default, in font units at 2048 upem. Exact equality is required at
+# the default itself, which is upstream's Regular master untouched.
 UNIT_TOLERANCE = 1
 
 # Must survive byte for byte. `cvt `/`cvar` are deliberately absent: they carry hinting control
@@ -145,21 +122,31 @@ SHAPING_CORPUS = [
     "←↑→↓ ⇒ ∀ ∈ ℝ ≠ ≤ ≥",
 ]
 
-# Sequences this family must NOT ligate: it is cut from Cascadia Mono, the ligature-free half of
-# upstream. Cascadia's ligatures are monospace-preserving -- in Cascadia Code `->` stays two glyph
-# slots, it just uses `hyphen_start.seq` and `greater_hyphen_end.seq` instead of `hyphen` and
-# `greater` -- so counting glyphs would prove nothing. The test is whether the shaped glyphs are
-# still the plain per-character ones straight out of cmap.
+# Sequences the Mono family must leave alone and the Code family must ligate. Cascadia's
+# ligatures are monospace-preserving -- in Cascadia Code `->` stays two glyph slots, it just uses
+# `hyphen_start.seq` and `greater_hyphen_end.seq` instead of `hyphen` and `greater` -- so counting
+# glyphs would prove nothing. The test is whether the shaped glyphs are still the plain
+# per-character ones straight out of cmap.
 LIGATURE_TESTS = ("->", "=>", "!=", "===", "<=>", "|>", "::", "?.", ">=", "<-")
+# The subset Cascadia Code is known to ligate; rnetonetcode must ligate every one of these.
+MUST_LIGATE = ("->", "=>", "!=", "===", "<=>", ">=", "<-")
 
-SPECS = {
-    f"{FAMILY}-Roman.ttf": dict(
-        source="CascadiaMono.ttf", subfamily="Regular", italic=False, prefix="Roman",
-        instances=[("Regular", "Regular", OUT_REGULAR), ("Bold", "Bold", OUT_BOLD)]),
-    f"{FAMILY}-Italic.ttf": dict(
-        source="CascadiaMonoItalic.ttf", subfamily="Italic", italic=True, prefix="Italic",
-        instances=[("Italic", "Italic", OUT_REGULAR), ("Bold Italic", "BoldItalic", OUT_BOLD)]),
-}
+
+def specs():
+    out = {}
+    for family, (roman, italic, ligates) in FAMILIES.items():
+        out[f"{family}/{family}-Roman.ttf"] = dict(
+            family=family, source=roman, subfamily="Regular", italic=False, prefix="Roman",
+            ligates=ligates,
+            instances=[("Regular", "Regular", OUT_REGULAR), ("Bold", "Bold", OUT_BOLD)])
+        out[f"{family}/{family}-Italic.ttf"] = dict(
+            family=family, source=italic, subfamily="Italic", italic=True, prefix="Italic",
+            ligates=ligates,
+            instances=[("Italic", "Italic", OUT_REGULAR), ("Bold Italic", "BoldItalic", OUT_BOLD)])
+    return out
+
+
+SPECS = specs()
 
 
 class Report:
@@ -177,7 +164,7 @@ class Report:
 
 
 def out_path(filename):
-    return os.path.join(OUT_DIR, filename)
+    return os.path.join(REPO, filename)
 
 
 def src_path(spec):
@@ -283,17 +270,34 @@ def instruction_streams(font):
 
 # ------------------------------------------------------------------------------ layout parity
 
-def feature_shapes(font, tag):
+def feature_shapes(font, tag, location=None):
     """{feature tag: (lookup count, lookup types)} -- enough to catch a feature losing lookups or
     having them swapped out, without depending on lookup *indices*, which legitimately shift when
-    unreachable lookups are pruned."""
+    unreachable lookups are pruned.
+
+    With `location` ({axis tag: normalised value}), FeatureVariations are applied first: the
+    first record whose conditions all hold substitutes its feature tables, exactly as a shaper
+    would. That compares what is *in effect* at a position, not how it is encoded -- restricting
+    the axis may legitimately move a variation-only lookup into the default feature table (as
+    upstream's `rvrn` does when the default sits inside one of its condition ranges)."""
     if tag not in font:
         return {}
     table = font[tag].table
     lookups = table.LookupList.Lookup if table.LookupList else []
+    features = [record.Feature for record in table.FeatureList.FeatureRecord]
+    variations = getattr(table, "FeatureVariations", None)
+    if location is not None and variations:
+        axes = [a.axisTag for a in font["fvar"].axes]
+        for record in variations.FeatureVariationRecord:
+            if all(c.FilterRangeMinValue <= location.get(axes[c.AxisIndex], 0.0) <= c.FilterRangeMaxValue
+                   for c in record.ConditionSet.ConditionTable):
+                features = list(features)
+                for sub in record.FeatureTableSubstitution.SubstitutionRecord:
+                    features[sub.FeatureIndex] = sub.Feature
+                break
     out = {}
-    for record in table.FeatureList.FeatureRecord:
-        indices = list(record.Feature.LookupListIndex)
+    for record, feature in zip(table.FeatureList.FeatureRecord, features):
+        indices = list(feature.LookupListIndex)
         shape = (len(indices), tuple(lookups[i].LookupType for i in indices))
         out.setdefault(record.FeatureTag, set()).add(shape)
     return out
@@ -399,7 +403,7 @@ def stage_ots(report):
 
 
 def stage_scope(report):
-    print("\n== Build scope (the cut is a slice of upstream's design space, relabelled) ==")
+    print("\n== Build scope (the cut is upstream's Regular..Bold span) ==")
     for filename, spec in SPECS.items():
         font = TTFont(out_path(filename), lazy=True)
         source = TTFont(src_path(spec), lazy=True)
@@ -432,6 +436,13 @@ def stage_scope(report):
                      f"{len(differing)} differ, e.g. {differing[:5]}")
         report.check(len(font.getTableData("cvt ")) > 0 and "cvar" in font,
                      f"{filename}: cvt/cvar present (hinting still varies with weight)")
+        # The control values the hinting reads at Regular and at Bold -- upstream's two masters,
+        # the reason this cut exists -- must be upstream's own, value for value.
+        for wght in (OUT_REGULAR, OUT_BOLD):
+            want = list(instancer.instantiateVariableFont(TTFont(src_path(spec)), {"wght": wght})["cvt "].values)
+            got = list(instancer.instantiateVariableFont(TTFont(out_path(filename)), {"wght": wght})["cvt "].values)
+            report.check(want == got,
+                         f"{filename}: all {len(want)} hinting control values at wght {wght} equal upstream's")
 
         # Outlines and positioning: the same slice of the same design space, under new labels.
         for fraction in PROBES:
@@ -476,13 +487,19 @@ def stage_scope(report):
             report.check(vanished <= justified,
                          f"{filename}: {tag} features kept ({len(got)}/{len(want)})",
                          f"lost {sorted(vanished - justified)}")
-            changed = {t for t in set(want) & set(got) if want[t] != got[t]}
-            report.check(not changed, f"{filename}: {tag} lookup counts and types unchanged",
-                         f"changed {sorted(changed)}")
+            # Lookups in effect at both ends of the axis. Source and output share user space
+            # 400..700 and the same default, so normalised 0.0 and 1.0 are the same weights in both.
+            for at, label_ in ((0.0, "Regular"), (1.0, "Bold")):
+                want_at = feature_shapes(full_src, tag, {"wght": at})
+                got_at = feature_shapes(full_out, tag, {"wght": at})
+                changed = {t for t in set(want_at) & set(got_at) if want_at[t] != got_at[t]}
+                report.check(not changed,
+                             f"{filename}: {tag} lookups in effect at {label_} unchanged",
+                             f"changed {sorted(changed)}")
             report.check(not set(got) - set(want), f"{filename}: {tag} gained no feature",
                          f"gained {sorted(set(got) - set(want))}")
 
-            reachability = unreachable_condition_sets(full_src, tag)
+            reachability = unreachable_condition_sets(full_src, tag) if vanished else []
             if reachability:
                 lo, hi = cut_span_in_source_design_space(full_src)
                 report.check(all(reachability),
@@ -520,16 +537,28 @@ def stage_shaping(report):
                          f"unit(s) of src {source_at:g} (worst {worst})")
 
         font = TTFont(output, lazy=True)
-        ligated = []
-        for text in LIGATURE_TESTS:
-            expected = plain_glyph_names(font, text)
-            for wght in (OUT_REGULAR, OUT_BOLD):
-                if [g[0] for g in shape(output, text, wght)] != expected:
-                    ligated.append((text, wght))
-        report.check(not ligated,
-                     f"{filename}: leaves all {len(LIGATURE_TESTS)} sequences unligated "
-                     f"at both weights",
-                     f"ligated: {ligated}")
+        if spec["ligates"]:
+            plain = []
+            for text in MUST_LIGATE:
+                expected = plain_glyph_names(font, text)
+                for wght in (OUT_REGULAR, OUT_BOLD):
+                    if [g[0] for g in shape(output, text, wght)] == expected:
+                        plain.append((text, wght))
+            report.check(not plain,
+                         f"{filename}: ligates all {len(MUST_LIGATE)} programming sequences "
+                         f"at both weights",
+                         f"left plain: {plain}")
+        else:
+            ligated = []
+            for text in LIGATURE_TESTS:
+                expected = plain_glyph_names(font, text)
+                for wght in (OUT_REGULAR, OUT_BOLD):
+                    if [g[0] for g in shape(output, text, wght)] != expected:
+                        ligated.append((text, wght))
+            report.check(not ligated,
+                         f"{filename}: leaves all {len(LIGATURE_TESTS)} sequences unligated "
+                         f"at both weights",
+                         f"ligated: {ligated}")
 
 
 def stage_structure(report):
@@ -539,6 +568,7 @@ def stage_structure(report):
         font = TTFont(out_path(filename), lazy=True)
         source = TTFont(src_path(spec), lazy=True)
         name, os2, head = font["name"], font["OS/2"], font["head"]
+        FAMILY = spec["family"]  # noqa: N806
 
         report.check(name.getDebugName(1) == FAMILY, f"{filename}: nameID1 == '{FAMILY}'",
                      f"got {name.getDebugName(1)!r}")
@@ -674,10 +704,10 @@ def stage_structure(report):
                          f"{filename}: monospace at wght {wght} (uniform advance)",
                          f"widths={sorted(widths)}")
 
-    report.check(len(metrics_seen) == 2, f"{FAMILY}: roman + italic both present",
+    report.check(len(metrics_seen) == len(SPECS), "roman + italic present for every family",
                  f"got {sorted(metrics_seen)}")
     report.check(len(set(metrics_seen.values())) == 1,
-                 "vertical metrics identical across the family (stable line height)",
+                 "vertical metrics identical across both families (stable line height)",
                  f"got {metrics_seen}")
 
 
@@ -686,9 +716,8 @@ def _check_id(check):
     return match.group(1) if match else check["key"][1]
 
 
-def stage_fontbakery(report):
-    print("\n== fontbakery check-universal (FAIL level) ==")
-    fonts = [out_path(filename) for filename in SPECS]
+def fontbakery_fails(fonts):
+    """{check id: [filenames]} for every FAIL fontbakery check-universal reports on `fonts`."""
     with tempfile.TemporaryDirectory() as tmp:
         json_path = os.path.join(tmp, "fb.json")
         subprocess.run(
@@ -698,31 +727,34 @@ def stage_fontbakery(report):
         )
         with open(json_path, encoding="utf-8") as handle:
             data = json.load(handle)
-
-    unexpected, expected_seen = {}, {}
+    fails = {}
     for section in data["sections"]:
         for check in section["checks"]:
-            if check["result"] != "FAIL":
-                continue
-            cid = _check_id(check)
-            filename = os.path.basename(check.get("filename") or "<family>")
-            bucket = expected_seen if cid in EXPECTED_FAILS else unexpected
-            bucket.setdefault(cid, []).append(filename)
+            if check["result"] == "FAIL":
+                fails.setdefault(_check_id(check), []).append(
+                    os.path.basename(check.get("filename") or "<family>"))
+    return fails, data["result"]
 
-    counts = data["result"]
-    print(f"  totals: PASS={counts.get('PASS')} FAIL={counts.get('FAIL')} "
-          f"WARN={counts.get('WARN')} SKIP={counts.get('SKIP')} INFO={counts.get('INFO')}")
-    for cid in sorted(expected_seen):
-        print(f"    [expected FAIL] {cid} ({len(expected_seen[cid])} files)")
-    for cid in sorted(unexpected):
-        print(f"    [UNEXPECTED FAIL] {cid}: {', '.join(unexpected[cid])}")
-    report.check(not unexpected, "no fontbakery FAIL beyond the expected/inherited set")
+
+def stage_fontbakery(report):
+    print("\n== fontbakery check-universal (FAIL level), per family ==")
+    for family in FAMILIES:
+        fonts = [out_path(f) for f, spec in SPECS.items() if spec["family"] == family]
+        fails, counts = fontbakery_fails(fonts)
+        print(f"  {family}: PASS={counts.get('PASS')} FAIL={counts.get('FAIL')} "
+              f"WARN={counts.get('WARN')} SKIP={counts.get('SKIP')} INFO={counts.get('INFO')}")
+        unexpected = {c: f for c, f in fails.items() if c not in EXPECTED_FAILS}
+        for cid in sorted(set(fails) & EXPECTED_FAILS):
+            print(f"    [expected FAIL] {cid} ({len(fails[cid])} files)")
+        for cid in sorted(unexpected):
+            print(f"    [UNEXPECTED FAIL] {cid}: {', '.join(unexpected[cid])}")
+        report.check(not unexpected, f"{family}: no fontbakery FAIL beyond the inherited set")
 
 
 def main():
     missing = [f for f in SPECS if not os.path.exists(out_path(f))]
     if missing:
-        print(f"Outputs missing: {missing}\nRun `python pipeline/build.py` first.")
+        print(f"Outputs missing: {missing}\nRun `uv run pipeline/build.py` first.")
         return 1
     missing_src = [s["source"] for s in SPECS.values() if not os.path.exists(src_path(s))]
     if missing_src:
