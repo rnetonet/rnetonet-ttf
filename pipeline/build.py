@@ -16,32 +16,33 @@ This is a **rebranding pipeline**. Nothing is redrawn and nothing is re-hinted: 
 TrueType hinting (`fpgm`/`prep`/`cvt `/`cvar` and every glyph's instruction stream) and the layout
 tables come from upstream untouched. Two things happen.
 
-1. THE WEIGHT AXIS IS CUT DOWN TO LIGHT..SEMILIGHT AND RELABELLED.
+1. THE WEIGHT AXIS IS CUT DOWN TO 325..375 AND RELABELLED.
 
    Upstream's `wght` runs 200-400-700 with six named instances. Its hinting program (`fpgm`,
    `prep`, every glyph's instructions) is the same at every weight; only the control values in
    `cvt `/`cvar` vary, set by hand at three masters -- ExtraLight 200, Regular 400, Bold 700 --
-   and interpolated in between, in step with the outlines. These families ship light:
+   and interpolated in between, in step with the outlines. This family ships light:
 
-       source wght 300 (Light, a named upstream instance)     -> output wght 400 (Regular, default)
-       source wght 350 (SemiLight, a named upstream instance) -> output wght 700 (Bold)
+       source wght 325 (midway Light..SemiLight) -> output wght 400 (Regular, default)
+       source wght 375 (midway SemiLight..Regular) -> output wght 700 (Bold)
 
-   Both are weights Microsoft ships by name, between the ExtraLight and Regular masters, so both
-   run the full hinting program with interpolated control values. Bold carries about 1.25x the
-   ink of Regular: a quiet bold.
+   Each sits half a step above a named upstream weight (Light 300, SemiLight 350): Regular has
+   about 13% more ink than Cascadia Light, and Bold about 1.2x the ink of Regular, a quiet bold.
+   Both lie between the ExtraLight and Regular masters, so both run the full hinting program with
+   interpolated control values.
 
-   Step one is `instancer.instantiateVariableFont(font, {"wght": (300, 300, 350)})`: the font
-   stays variable, the axis is restricted to Light..SemiLight and the default moves onto Light,
-   so `glyf` holds the Light outlines and `cvt ` the Light control values, rebased through
-   `cvar`, with `gvar`/`cvar`/`HVAR`/`GDEF` carrying the deltas that reach SemiLight. Light is an
-   interpolation, not drawn on integer coordinates, so rebasing the default onto it rounds to
-   the nearest font unit (1/2048 em).
+   Step one is `instancer.instantiateVariableFont(font, {"wght": (325, 325, 375)})`: the font
+   stays variable, the axis is restricted to 325..375 and the default moves onto 325, so `glyf`
+   holds the 325 outlines and `cvt ` the 325 control values, rebased through `cvar`, with
+   `gvar`/`cvar`/`HVAR`/`GDEF` carrying the deltas that reach 375. 325 is an interpolation, not
+   drawn on integer coordinates, so rebasing the default onto it rounds to the nearest font unit
+   (1/2048 em).
 
-   Step two is the relabel: `fvar`'s endpoints 300/300/350 become 400/400/700. This cannot move
+   Step two is the relabel: `fvar`'s endpoints 325/325/375 become 400/400/700. This cannot move
    an outline: variation data lives in normalised space and an `fvar` triple only decides how a
    user-space number is projected onto it. Both triples project their ends to 0.0 and 1.0 and
-   their midpoints (325 and 550) to 0.5, so `wght=400` renders what source 300 did, `wght=700`
-   what source 350 did, and anything between maps linearly. `validate.py` proves it by instancing
+   their midpoints (350 and 550) to 0.5, so `wght=400` renders what source 325 did, `wght=700`
+   what source 375 did, and anything between maps linearly. `validate.py` proves it by instancing
    both at matched positions.
 
 2. THE METADATA IS REBRANDED. Family, subfamily, unique ID, full name, PostScript name and the
@@ -83,9 +84,9 @@ WINDOWS = (3, 1, 0x409)
 ITALIC, BOLD, REGULAR, USE_TYPO, WWS = 1 << 0, 1 << 5, 1 << 6, 1 << 7, 1 << 8
 ELIDABLE = 0x2
 
-# The cut: upstream's Light as our Regular and upstream's SemiLight as our Bold. The span
-# 300..350 is relabelled to 400..700 so the OS reads a Regular and a Bold.
-SRC_REGULAR, SRC_BOLD = 300, 350   # Cascadia Light, Cascadia SemiLight (both named instances)
+# The cut: half a step above upstream's Light (Regular) and SemiLight (Bold). The span
+# 325..375 is relabelled to 400..700 so the OS reads a Regular and a Bold.
+SRC_REGULAR, SRC_BOLD = 325, 375   # Cascadia Light + 25, Cascadia SemiLight + 25
 OUT_REGULAR, OUT_BOLD = 400, 700   # our Regular, our Bold
 
 # Names that describe Cascadia and must not survive the rename. 1-6 are rewritten; 7 is the
@@ -181,7 +182,7 @@ def build(cut):
     # labels exist upstream are what must survive the 256+ purge.
     keep = referenced_name_ids(font)
 
-    # 1. Cut the axis down to Light..SemiLight; the default moves onto Light.
+    # 1. Cut the axis down to 325..375; the default moves onto 325.
     #
     # optimize=False turns off IUP delta re-optimization: it may drop deltas that interpolation
     # reproduces to within half a unit, and this pipeline promises that nothing is redrawn.

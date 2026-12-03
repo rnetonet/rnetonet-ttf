@@ -17,18 +17,17 @@ Three scripts, each runnable with `uv run` (dependencies are declared inline, PE
 
 **1. The cut.** Upstream's `wght` runs 200–400–700. Its hinting program is the same at every
 weight; the control values (`cvt `/`cvar`) are set at three masters, ExtraLight 200, Regular 400
-(the default) and Bold 700, and interpolated in between. The build keeps upstream's **Light (300)**
-as our Regular and upstream's **SemiLight (350)** as our Bold, both named upstream instances:
-`instantiateVariableFont(font, {"wght": (300, 300, 350)}, optimize=False)` restricts the axis and
-moves the default onto Light, so `glyf` and `cvt ` hold the Light outlines and control values, and
-`gvar`/`cvar`/`HVAR`/`GDEF` the deltas that reach SemiLight. Light is an interpolation, so rebasing
-onto it rounds to the nearest font unit. `optimize=False` keeps every delta (no IUP
-re-optimisation).
+(the default) and Bold 700, and interpolated in between. The build keeps upstream's **wght 325**
+as our Regular and **wght 375** as our Bold, half a step above Light (300) and SemiLight (350):
+`instantiateVariableFont(font, {"wght": (325, 325, 375)}, optimize=False)` restricts the axis and
+moves the default onto 325, so `glyf` and `cvt ` hold the 325 outlines and control values, and
+`gvar`/`cvar`/`HVAR`/`GDEF` the deltas that reach 375. 325 is an interpolation, so rebasing onto it
+rounds to the nearest font unit. `optimize=False` keeps every delta (no IUP re-optimisation).
 
-**Relabel.** `fvar` 300/300/350 becomes 400/400/700. Variation data lives in normalised space,
-which both triples project identically (ends to 0.0 and 1.0, midpoints 325 and 550 to 0.5), so no
-outline moves: `wght=400` renders upstream's 300, `wght=700` upstream's 350. Bold carries 1.25× the
-ink of Regular.
+**Relabel.** `fvar` 325/325/375 becomes 400/400/700. Variation data lives in normalised space,
+which both triples project identically (ends to 0.0 and 1.0, midpoints 350 and 550 to 0.5), so no
+outline moves: `wght=400` renders upstream's 325, `wght=700` upstream's 375. Regular carries 1.13×
+the ink of Cascadia Light; Bold 1.22× the ink of Regular.
 
 **2. The rebrand.** Family, subfamily, unique ID, full name, PostScript name and the variations
 PostScript prefix (nameID 25) are rewritten; `fvar` gets two named instances (Regular/Bold, Italic/
@@ -42,10 +41,10 @@ is pinned to fontTools' own (HarfBuzz's repacker, used when `uharfbuzz` happens 
 writes different bytes for the same content). Two builds give identical files on any machine; the
 `release` workflow checks the committed fonts against a fresh build.
 
-**What necessarily changes.** `glyf`/`cvt ` are rebased onto Light; `gvar`, `cvar`, `HVAR`, `GDEF`
-and `GPOS` variation data keep only the Light..SemiLight span; `hmtx`/`hhea` bearings follow the
-Light outlines. Upstream's `rvrn` (required variation alternates) only acts from its
-Regular master upward, outside the Light..SemiLight span, so it is dropped; the validator proves its
+**What necessarily changes.** `glyf`/`cvt ` are rebased onto 325; `gvar`, `cvar`, `HVAR`, `GDEF`
+and `GPOS` variation data keep only the 325..375 span; `hmtx`/`hhea` bearings follow the
+325 outlines. Upstream's `rvrn` (required variation alternates) only acts from its
+Regular master upward, outside the 325..375 span, so it is dropped; the validator proves its
 condition sets are unreachable in the cut rather than assuming it.
 
 ## What `validate.py` checks
@@ -55,13 +54,14 @@ About 170 checks in five stages; non-zero exit on any failure.
 1. **OTS** — every output sanitizes.
 2. **Build scope** — no table added; only `DSIG` dropped; `fpgm`, `prep`, `gasp`, `cmap`, `post`
    and every glyph instruction stream byte-identical to the source; the 161 hinting control values
-   at 400 and 700 equal upstream's at 300 and 350 within one unit (measured: identical at 400, worst
-   1 at 700); outlines at 400/550/700 against upstream's 300/325/350 within one unit (62 279 points roman, 49 492 italic; measured
+   at 400 and 700 equal upstream's at 325 and 375 within one unit (measured: identical at both);
+   outlines at 400/550/700 against upstream's 325/350/375 within one unit (62 279 points roman, 49 492 italic; measured
    worst: 0 at Regular, 1 elsewhere); every GPOS value equal on fully instanced tables; GSUB/GPOS lookups in effect at Regular
-   and at Bold unchanged (source evaluated at its own design coordinates for 300 and 350).
+   and at Bold unchanged (source evaluated at its own design coordinates for 325 and 375).
 3. **Shaping** — a corpus (operators, prose, accents, combining marks, RTL, box drawing, plus a
    `base + mark` probe per combining mark) shaped with HarfBuzz through source and output at both
-   ends: same glyphs, same positions. Ligature policy: `rnetonetmono` leaves `-> => != === <=> |> :: ?. >= <-` at both weights as plain characters.
+   ends: same glyphs, positions within one unit (HarfBuzz rounds the source's interpolated GPOS
+   values once more than the stored output values). Ligature policy: `rnetonetmono` leaves `-> => != === <=> |> :: ?. >= <-` at both weights as plain characters.
 4. **Structure** — names, `fvar`, `STAT`, weight class, style bits, no branding in identity names,
    integer-PPEM flag, inherited timestamps, monospace at both weights, vertical metrics unchanged
    and identical across both files.
