@@ -4,16 +4,14 @@ Three scripts, each runnable with `uv run` (dependencies are declared inline, PE
 
 | Script | Does |
 |---|---|
-| `update_sources.py` | Finds the newest `vYYMM.DD` tag of microsoft/cascadia-code (`git ls-remote`, no token), downloads that release's zip and copies `ttf/CascadiaCode.ttf`, `ttf/CascadiaCodeItalic.ttf`, `ttf/CascadiaMono.ttf`, `ttf/CascadiaMonoItalic.ttf` and the `LICENSE` into `sources/` byte for byte, recording version and SHA-256 in `sources/SOURCES.md`. |
-| `build.py` | Cuts the weight axis and rebrands: four sources in, four fonts out. |
+| `update_sources.py` | Finds the newest `vYYMM.DD` tag of microsoft/cascadia-code (`git ls-remote`, no token), downloads that release's zip and copies `ttf/CascadiaMono.ttf`, `ttf/CascadiaMonoItalic.ttf` and the `LICENSE` into `sources/` byte for byte, recording version and SHA-256 in `sources/SOURCES.md`. |
+| `build.py` | Cuts the weight axis and rebrands: two sources in, two fonts out. |
 | `validate.py` | Proves the build did only that. |
 
 ## What `build.py` does
 
 | Source | Output | wght |
 |---|---|---|
-| `CascadiaCode.ttf` | `rnetonetcode/rnetonetcode-Roman.ttf` | 400–400–700 |
-| `CascadiaCodeItalic.ttf` | `rnetonetcode/rnetonetcode-Italic.ttf` | 400–400–700 |
 | `CascadiaMono.ttf` | `rnetonetmono/rnetonetmono-Roman.ttf` | 400–400–700 |
 | `CascadiaMonoItalic.ttf` | `rnetonetmono/rnetonetmono-Italic.ttf` | 400–400–700 |
 
@@ -52,7 +50,7 @@ condition sets are unreachable in the cut rather than assuming it.
 
 ## What `validate.py` checks
 
-About 330 checks in five stages; non-zero exit on any failure.
+About 170 checks in five stages; non-zero exit on any failure.
 
 1. **OTS** — every output sanitizes.
 2. **Build scope** — no table added; only `DSIG` dropped; `fpgm`, `prep`, `gasp`, `cmap`, `post`
@@ -63,19 +61,18 @@ About 330 checks in five stages; non-zero exit on any failure.
    and at Bold unchanged (source evaluated at its own design coordinates for 300 and 350).
 3. **Shaping** — a corpus (operators, prose, accents, combining marks, RTL, box drawing, plus a
    `base + mark` probe per combining mark) shaped with HarfBuzz through source and output at both
-   ends: same glyphs, same positions. Ligature policy: `rnetonetcode` ligates `-> => != === <=> >= <-`
-   at both weights; `rnetonetmono` leaves `-> => != === <=> |> :: ?. >= <-` as plain characters.
+   ends: same glyphs, same positions. Ligature policy: `rnetonetmono` leaves `-> => != === <=> |> :: ?. >= <-` at both weights as plain characters.
 4. **Structure** — names, `fvar`, `STAT`, weight class, style bits, no branding in identity names,
    integer-PPEM flag, inherited timestamps, monospace at both weights, vertical metrics unchanged
-   and identical across all four files.
-5. **fontbakery `check-universal`**, per family — no FAIL beyond those inherited from upstream:
+   and identical across both files.
+5. **fontbakery `check-universal`** — no FAIL beyond those inherited from upstream:
    `arabic_high_hamza`, `case_mapping`, `family/win_ascent_and_descent`, `nested_components`,
    `smart_dropout` (Cascadia is VTT-hinted; its `prep` doesn't carry ttfautohint's smart-dropout
-   sequence). Totals per family: PASS=172 FAIL=9.
+   sequence). Totals: PASS=172 FAIL=9.
 
 ## Licensing
 
-Cascadia ships under the SIL OFL 1.1 with Reserved Font Name "Cascadia Code". The families are
+Cascadia ships under the SIL OFL 1.1 with Reserved Font Name "Cascadia Code". The family is
 renamed, so the reserved name is not used (clause 3); copyright (nameID 0), licence (13), licence URL
 (14) and acknowledgements (8, 9, 11, 12) are preserved (clause 4); the licence text travels with the
-release zips and is unaltered (clause 5).
+release zip and is unaltered (clause 5).
