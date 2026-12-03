@@ -5,10 +5,9 @@
 """Fetch the newest Cascadia release into `sources/`.
 
 Finds the highest `vYYMM.DD` tag of github.com/microsoft/cascadia-code with `git ls-remote`
-(no API token needed), downloads that release's zip and copies out exactly the four variable
+(no API token needed), downloads that release's zip and copies out exactly the two variable
 fonts the build uses, plus the licence:
 
-    ttf/CascadiaCode.ttf        ttf/CascadiaCodeItalic.ttf
     ttf/CascadiaMono.ttf        ttf/CascadiaMonoItalic.ttf
     LICENSE (from the tagged source tree)
 
@@ -36,7 +35,7 @@ import zipfile
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC_DIR = os.path.join(REPO, "sources")
 UPSTREAM = "https://github.com/microsoft/cascadia-code"
-FONTS = ("CascadiaCode.ttf", "CascadiaCodeItalic.ttf", "CascadiaMono.ttf", "CascadiaMonoItalic.ttf")
+FONTS = ("CascadiaMono.ttf", "CascadiaMonoItalic.ttf")
 TAG = re.compile(r"^v(\d+)\.(\d+)$")
 
 

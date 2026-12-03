@@ -1,15 +1,10 @@
-# rnetonet-ttf
+# rnetonetmono
 
-Two variable coding-font families, rebranded from Microsoft's **Cascadia** and shifted lighter:
-
-| Family | From | Ligatures |
-|---|---|---|
-| **rnetonetcode** | Cascadia Code | yes: `->`, `!=`, `===`… join up |
-| **rnetonetmono** | Cascadia Mono | no: every character stays itself |
+A variable coding font, Microsoft's **Cascadia Mono** rebranded and shifted lighter. No ligatures:
+`->`, `!=`, `===` stay plain characters.
 
 ```
-sources/          upstream Cascadia (newest release; see sources/SOURCES.md)
-rnetonetcode/     rnetonetcode-Roman.ttf   rnetonetcode-Italic.ttf
+sources/          upstream Cascadia Mono (newest release; see sources/SOURCES.md)
 rnetonetmono/     rnetonetmono-Roman.ttf   rnetonetmono-Italic.ttf
 ```
 
@@ -26,16 +21,15 @@ only its control values (`cvt `/`cvar`) vary, set by hand at three masters (Extr
 hinting. Bold carries 1.25× the ink of Regular: a quiet bold on a light text weight. Everything
 between 400 and 700 stays available to anything that can set a variation axis.
 
-**Install:** the `.ttf` files in `rnetonetcode/` and `rnetonetmono/` are the deliverable, also
-published as one zip per family on the [releases](../../releases) page. In VS Code:
-`"editor.fontFamily": "rnetonetcode"` (with `"editor.fontLigatures": true`) or `"rnetonetmono"`.
+**Install:** the two `.ttf` files in `rnetonetmono/` are the deliverable, also published as a zip on
+the [releases](../../releases) page. In VS Code: `"editor.fontFamily": "rnetonetmono"`.
 
 ## Building
 
 ```sh
 uv run pipeline/update_sources.py   # newest Cascadia release -> sources/ (no-op if current)
-uv run pipeline/build.py            # cut + rebrand -> rnetonetcode/, rnetonetmono/
-uv run pipeline/validate.py         # ~330 checks; non-zero exit on any failure
+uv run pipeline/build.py            # cut + rebrand -> rnetonetmono/
+uv run pipeline/validate.py         # ~170 checks; non-zero exit on any failure
 ```
 
 Nothing is redrawn and nothing is re-hinted: outlines, TrueType hinting and layout come from
@@ -48,12 +42,13 @@ the fonts, checks that the committed fonts are exactly what the build produces, 
 publishes a dated release (`vYYYY.MM.DD`). `update-sources` checks for a new Cascadia release every
 Monday and opens a pull request when there is one.
 
-Earlier cuts live on branches: [`legado/rnetonet-300-400`](../../tree/legado/rnetonet-300-400)
+Earlier builds live on branches: [`legado/rnetonetcode-e-mono`](../../tree/legado/rnetonetcode-e-mono)
+(rnetonetcode + rnetonetmono, release `v2026.12.03.3`), [`legado/rnetonet-300-400`](../../tree/legado/rnetonet-300-400)
 (Regular = Cascadia Light, Bold = Cascadia Regular, release `v2026.12.03.2`),
 [`legado/rnetonet-400-700`](../../tree/legado/rnetonet-400-700)
 (Regular = Cascadia Regular, Bold = Cascadia Bold, release `v2026.12.03`) and
 [`legado/rnetonet-325`](../../tree/legado/rnetonet-325) (single `rnetonet` family, Cascadia 325/350).
 
 Cascadia is © Microsoft Corporation under the SIL OFL 1.1, with Reserved Font Name "Cascadia Code";
-the families are renamed accordingly. The licence travels with the fonts (nameIDs 0, 13, 14, and
-`LICENSE.txt` in each zip), along with the original author and vendor credits.
+the family is renamed accordingly. The licence travels with the fonts (nameIDs 0, 13, 14, and
+`LICENSE.txt` in the zip), along with the original author and vendor credits.

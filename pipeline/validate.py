@@ -7,7 +7,7 @@
 #     "fontbakery==1.1.0",
 # ]
 # ///
-"""Validate the built `rnetonetcode` and `rnetonetmono` families. Acceptance gate for `build.py`.
+"""Validate the built `rnetonetmono` family. Acceptance gate for `build.py`.
 
 Five stages, each of which can fail the run (non-zero exit), so this doubles as a CI gate:
 
@@ -33,15 +33,14 @@ Five stages, each of which can fail the run (non-zero exit), so this doubles as 
    text, RTL and box drawing, plus a `base + mark` probe for every combining mark, is shaped
    through source and output at both ends of the axis; glyph names must match exactly and
    positions within the one-unit floor. Then the ligature policy is asserted behaviourally:
-   `rnetonetmono` must leave `-> => != ===` and friends as plain characters, `rnetonetcode` must
-   ligate them.
+   `rnetonetmono` must leave `-> => != ===` and friends as plain characters.
 
 4. Structural / variable-font checks: `fvar` axis 400-400-700 with exactly two named instances
    (the default reusing nameIDs 2 and 6); `STAT` with Regular elided and linked to Bold plus the
    `ital` axis; RIBBI names, weight class and style bits; no Cascadia/Microsoft branding in the
    identity names and the trademark dropped; Windows-only names without NUL bytes; no DSIG;
    integer-PPEM bit; timestamps inherited from the source (reproducible build); monospace at both
-   weights; vertical metrics unchanged and identical across all four files.
+   weights; vertical metrics unchanged and identical across both files.
 
 5. fontbakery `check-universal`, per family. No FAIL is tolerated beyond the set inherited from
    upstream Cascadia (EXPECTED_FAILS).
@@ -68,7 +67,6 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC_DIR = os.path.join(REPO, "sources")
 # family: (roman source, italic source, ligates?)
 FAMILIES = {
-    "rnetonetcode": ("CascadiaCode.ttf", "CascadiaCodeItalic.ttf", True),
     "rnetonetmono": ("CascadiaMono.ttf", "CascadiaMonoItalic.ttf", False),
 }
 
@@ -710,7 +708,7 @@ def stage_structure(report):
     report.check(len(metrics_seen) == len(SPECS), "roman + italic present for every family",
                  f"got {sorted(metrics_seen)}")
     report.check(len(set(metrics_seen.values())) == 1,
-                 "vertical metrics identical across both families (stable line height)",
+                 "vertical metrics identical across the family (stable line height)",
                  f"got {metrics_seen}")
 
 

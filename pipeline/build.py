@@ -2,19 +2,15 @@
 # requires-python = ">=3.12"
 # dependencies = ["fonttools==4.67.0"]
 # ///
-"""Build the `rnetonetcode` and `rnetonetmono` variable families by rebranding Cascadia.
+"""Build the `rnetonetmono` variable family by rebranding Cascadia Mono.
 
-Two families, two files each, from upstream Cascadia's variable fonts in `sources/`:
+Two files, from upstream Cascadia Mono's variable fonts in `sources/`:
 
-    sources/CascadiaCode.ttf        -> rnetonetcode/rnetonetcode-Roman.ttf
-    sources/CascadiaCodeItalic.ttf  -> rnetonetcode/rnetonetcode-Italic.ttf
     sources/CascadiaMono.ttf        -> rnetonetmono/rnetonetmono-Roman.ttf
     sources/CascadiaMonoItalic.ttf  -> rnetonetmono/rnetonetmono-Italic.ttf
 
-Cascadia Mono is Cascadia Code without the programming ligatures: upstream ships them as
-separate files whose `glyf` and `cmap` are byte-identical, differing only in `calt`. So
-`rnetonetcode` has the ligatures (`->`, `!=`, `===` as connected forms) and `rnetonetmono` keeps
-them as plain characters.
+Cascadia Mono is Cascadia Code without the programming ligatures, so `->`, `!=` and `===` stay
+plain characters.
 
 This is a **rebranding pipeline**. Nothing is redrawn and nothing is re-hinted: outlines, the
 TrueType hinting (`fpgm`/`prep`/`cvt `/`cvar` and every glyph's instruction stream) and the layout
@@ -57,7 +53,7 @@ OFL compliance: Cascadia ships under the SIL OFL 1.1 with Reserved Font Name "Ca
 The families are renamed, so the reserved name is not used. Copyright (nameID 0), licence (13),
 licence URL (14) and the author/vendor acknowledgements (8, 9, 11, 12) are preserved verbatim;
 the trademark line (7) is dropped, since these files are not Cascadia. `sources/LICENSE` travels
-with the release zips.
+with the release zip.
 
 Filenames avoid the `Family[wght].ttf` convention on purpose: a literal `[wght]` is a glob
 bracket expression and quietly breaks shell and Python globbing.
@@ -80,7 +76,6 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC_DIR = os.path.join(REPO, "sources")
 # family: (roman source, italic source)
 FAMILIES = {
-    "rnetonetcode": ("CascadiaCode.ttf", "CascadiaCodeItalic.ttf"),
     "rnetonetmono": ("CascadiaMono.ttf", "CascadiaMonoItalic.ttf"),
 }
 WINDOWS = (3, 1, 0x409)
