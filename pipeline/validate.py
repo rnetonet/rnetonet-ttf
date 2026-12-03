@@ -13,14 +13,14 @@ Five stages, each of which can fail the run (non-zero exit), so this doubles as 
 
 1. OTS (OpenType Sanitizer) must accept every output.
 
-2. Build scope. `build.py` cuts the weight axis down to upstream's 325..375 (half a step above Light and SemiLight),
+2. Build scope. `build.py` cuts the weight axis down to upstream's 340..385,
    relabels it 400..700 and rebrands the metadata. Nothing else. Restricting a variable axis legitimately rewrites `gvar`,
    `cvar`, `hmtx`/`hhea` and the variation stores in `GDEF`/`GPOS`, so the scope is proved by
    equivalence rather than byte identity:
 
-     * **Outline equivalence across the axis.** Source at 325/350/375 and output at 400/550/700
+     * **Outline equivalence across the axis.** Source at 340/362.5/385 and output at 400/550/700
        are instanced and every glyph's every coordinate is compared: at most one font unit
-       (1/2048 em) apart, the rounding floor of rebasing the default onto 325.
+       (1/2048 em) apart, the rounding floor of rebasing the default onto 340.
      * **Positioning equivalence.** Every GPOS value is compared on the fully instanced tables, so
        mark records that no string can reach are covered too.
      * **Hinting identity.** `fpgm`, `prep`, `gasp`, `cmap`, `post` and every glyph's instruction
@@ -73,14 +73,14 @@ FAMILIES = {
 ITALIC, BOLD, REGULAR, USE_TYPO, WWS = 1 << 0, 1 << 5, 1 << 6, 1 << 7, 1 << 8
 ELIDABLE = 0x2
 
-SRC_REGULAR, SRC_BOLD = 325, 375   # Cascadia 325 -> our Regular, Cascadia 375 -> our Bold
+SRC_REGULAR, SRC_BOLD = 340, 385   # Cascadia 340 -> our Regular, Cascadia 385 -> our Bold
 UPSTREAM_MASTERS = (200, 400, 700)  # Cascadia's ExtraLight, Regular and Bold masters
 OUT_REGULAR, OUT_BOLD = 400, 700
 
 # Fractions of the cut span to compare source against output at: both ends and the middle.
 PROBES = (0.0, 0.5, 1.0)
 
-# Rounding floor, in font units at 2048 upem: the Regular is upstream's 325, an interpolation
+# Rounding floor, in font units at 2048 upem: the Regular is upstream's 340, an interpolation
 # that is not on integer coordinates, so rebasing the default onto it rounds once.
 UNIT_TOLERANCE = 1
 
@@ -402,7 +402,7 @@ def stage_ots(report):
 
 
 def stage_scope(report):
-    print("\n== Build scope (the cut is upstream's 325..375 span, relabelled) ==")
+    print("\n== Build scope (the cut is upstream's 340..385 span, relabelled) ==")
     for filename, spec in SPECS.items():
         font = TTFont(out_path(filename), lazy=True)
         source = TTFont(src_path(spec), lazy=True)
@@ -489,7 +489,7 @@ def stage_scope(report):
                          f"{filename}: {tag} features kept ({len(got)}/{len(want)})",
                          f"lost {sorted(vanished - justified)}")
             # Lookups in effect at both ends of the axis: the source at its own normalised design
-            # coordinates for 325 and 375, the output at 0.0 and 1.0.
+            # coordinates for 340 and 385, the output at 0.0 and 1.0.
             lo, hi = cut_span_in_source_design_space(full_src)
             for src_at, out_at, label_ in ((lo, 0.0, "Regular"), (hi, 1.0, "Bold")):
                 want_at = feature_shapes(full_src, tag, {"wght": src_at})

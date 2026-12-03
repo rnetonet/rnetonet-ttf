@@ -12,12 +12,12 @@ Each file is variable on `wght` 400–700 with exactly two named instances:
 
 | rnetonetmono | is upstream Cascadia Mono's |
 |---|---|
-| **Regular (400)** | **wght 325**, half a step above Light (300): about 13% more ink |
-| **Bold (700)** | **wght 375**, half a step above SemiLight (350) |
+| **Regular (400)** | **wght 340**, between Light (300) and SemiLight (350): about 20% more ink than Light |
+| **Bold (700)** | **wght 385**, between SemiLight (350) and Regular (400) |
 
 Cascadia's hinting program is the same at every weight; only its control values (`cvt `/`cvar`)
 vary, set by hand at three masters (ExtraLight 200, Regular 400, Bold 700) and interpolated in
-between in step with the outlines, so both weights run the full hinting. Bold carries 1.22× the
+between in step with the outlines, so both weights run the full hinting. Bold carries 1.19× the
 ink of Regular: a quiet bold on a light text weight. Everything between 400 and 700 stays
 available to anything that can set a variation axis.
 
@@ -33,7 +33,7 @@ uv run pipeline/validate.py         # ~170 checks; non-zero exit on any failure
 ```
 
 Nothing is redrawn and nothing is re-hinted: outlines, TrueType hinting and layout come from
-upstream untouched. The build cuts the weight axis to upstream's 325..375, relabels it 400–700 and rebrands
+upstream untouched. The build cuts the weight axis to upstream's 340..385, relabels it 400–700 and rebrands
 the metadata. It is
 byte-reproducible. See [`pipeline/README.md`](pipeline/README.md).
 
@@ -42,7 +42,8 @@ the fonts, checks that the committed fonts are exactly what the build produces, 
 publishes a dated release (`vYYYY.MM.DD`). `update-sources` checks for a new Cascadia release every
 Monday and opens a pull request when there is one.
 
-Earlier builds live on branches: [`legado/rnetonet-300-350`](../../tree/legado/rnetonet-300-350)
+Earlier builds live on branches: [`legado/rnetonet-325-375`](../../tree/legado/rnetonet-325-375)
+(Regular = Cascadia 325, Bold = 375, release `v2026.12.03.5`), [`legado/rnetonet-300-350`](../../tree/legado/rnetonet-300-350)
 (Regular = Cascadia Light, Bold = Cascadia SemiLight, release `v2026.12.03.4`),
 [`legado/rnetonetcode-e-mono`](../../tree/legado/rnetonetcode-e-mono)
 (rnetonetcode + rnetonetmono, release `v2026.12.03.3`), [`legado/rnetonet-300-400`](../../tree/legado/rnetonet-300-400)
