@@ -20,21 +20,33 @@ This is a **rebranding pipeline**. Nothing is redrawn and nothing is re-hinted: 
 TrueType hinting (`fpgm`/`prep`/`cvt `/`cvar` and every glyph's instruction stream) and the layout
 tables come from upstream untouched. Two things happen.
 
-1. THE WEIGHT AXIS IS CUT DOWN TO REGULAR..BOLD.
+1. THE WEIGHT AXIS IS CUT DOWN TO LIGHT..REGULAR AND RELABELLED.
 
-   Upstream's `wght` runs 200-400-700 with six named instances, and its hinting has its own
-   control values at exactly three masters: ExtraLight (200), Regular (400) and Bold (700) --
-   `cvar` peaks at normalised -1 and +1 around the 400 default. Every weight in between reads
-   interpolated control values. These families keep the two masters a reader actually uses, each
-   with hinting tuned for it:
+   Upstream's `wght` runs 200-400-700 with six named instances. Its hinting program (`fpgm`,
+   `prep`, every glyph's instructions) is the same at every weight; only the control values in
+   `cvt `/`cvar` vary, and they are set by hand at exactly three masters -- ExtraLight 200,
+   Regular 400, Bold 700 -- and interpolated in between, in step with the outlines. These
+   families ship lighter than upstream:
 
-       source wght 400 (Regular, the default master) -> output wght 400 (Regular)
-       source wght 700 (Bold, the +1 master)         -> output wght 700 (Bold)
+       source wght 300 (Light, a named upstream instance) -> output wght 400 (Regular, default)
+       source wght 400 (Regular, upstream's default master) -> output wght 700 (Bold)
 
-   `instancer.instantiateVariableFont(font, {"wght": (400, 400, 700)})` keeps the font variable
-   and drops the ExtraLight side of the axis. The default does not move, so `glyf` and `cvt ` stay
-   the upstream Regular master as drawn, and `gvar`/`cvar`/`HVAR`/`GDEF` keep the deltas that
-   reach Bold. No relabelling is needed: user space 400..700 is upstream's own 400..700.
+   So Bold sits on a master with hand-set control values, and Regular on a weight Microsoft
+   ships by name. Bold carries 1.5x the ink of Regular.
+
+   Step one is `instancer.instantiateVariableFont(font, {"wght": (300, 300, 400)})`: the font
+   stays variable, the axis is restricted to Light..Regular and the default moves onto Light, so
+   `glyf` holds the Light outlines and `cvt ` the Light control values, rebased through `cvar`,
+   with `gvar`/`cvar`/`HVAR`/`GDEF` carrying the deltas that reach Regular. Light is an
+   interpolation, not drawn on integer coordinates, so rebasing the default onto it rounds to
+   the nearest font unit (1/2048 em).
+
+   Step two is the relabel: `fvar`'s endpoints 300/300/400 become 400/400/700. This cannot move
+   an outline: variation data lives in normalised space and an `fvar` triple only decides how a
+   user-space number is projected onto it. Both triples project their ends to 0.0 and 1.0 and
+   their midpoints (350 and 550) to 0.5, so `wght=400` renders what source 300 did, `wght=700`
+   what source 400 did, and anything between maps linearly. `validate.py` proves it by instancing
+   both at matched positions.
 
 2. THE METADATA IS REBRANDED. Family, subfamily, unique ID, full name, PostScript name and the
    variations PostScript prefix (nameID 25) are rewritten; `fvar` gets two named instances
@@ -76,9 +88,9 @@ WINDOWS = (3, 1, 0x409)
 ITALIC, BOLD, REGULAR, USE_TYPO, WWS = 1 << 0, 1 << 5, 1 << 6, 1 << 7, 1 << 8
 ELIDABLE = 0x2
 
-# The cut: upstream's own Regular and Bold masters, the two weights with hinting control values
-# of their own. Source and output user space coincide, so the axis needs no relabelling.
-SRC_REGULAR, SRC_BOLD = 400, 700   # Cascadia Regular (default master), Cascadia Bold (master)
+# The cut: upstream's Light as our Regular and upstream's Regular master as our Bold. The span
+# 300..400 is relabelled to 400..700 so the OS reads a Regular and a Bold.
+SRC_REGULAR, SRC_BOLD = 300, 400   # Cascadia Light (named instance), Cascadia Regular (master)
 OUT_REGULAR, OUT_BOLD = 400, 700   # our Regular, our Bold
 
 # Names that describe Cascadia and must not survive the rename. 1-6 are rewritten; 7 is the

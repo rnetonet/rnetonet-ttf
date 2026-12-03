@@ -13,14 +13,14 @@ Five stages, each of which can fail the run (non-zero exit), so this doubles as 
 
 1. OTS (OpenType Sanitizer) must accept every output.
 
-2. Build scope. `build.py` cuts the weight axis down to upstream's Regular..Bold (400..700) and
-   rebrands the metadata. Nothing else. Restricting a variable axis legitimately rewrites `gvar`,
+2. Build scope. `build.py` cuts the weight axis down to upstream's Light..Regular (300..400),
+   relabels it 400..700 and rebrands the metadata. Nothing else. Restricting a variable axis legitimately rewrites `gvar`,
    `cvar`, `hmtx`/`hhea` and the variation stores in `GDEF`/`GPOS`, so the scope is proved by
    equivalence rather than byte identity:
 
-     * **Outline equivalence across the axis.** Source and output are instanced at 400, 550 and
-       700 and every glyph's every coordinate is compared. At the default they must be identical;
-       elsewhere at most one font unit (1/2048 em) apart.
+     * **Outline equivalence across the axis.** Source at 300/350/400 and output at 400/550/700
+       are instanced and every glyph's every coordinate is compared: at most one font unit
+       (1/2048 em) apart, the rounding floor of rebasing the default onto Light.
      * **Positioning equivalence.** Every GPOS value is compared on the fully instanced tables, so
        mark records that no string can reach are covered too.
      * **Hinting identity.** `fpgm`, `prep`, `gasp`, `cmap`, `post` and every glyph's instruction
@@ -75,14 +75,14 @@ FAMILIES = {
 ITALIC, BOLD, REGULAR, USE_TYPO, WWS = 1 << 0, 1 << 5, 1 << 6, 1 << 7, 1 << 8
 ELIDABLE = 0x2
 
-SRC_REGULAR, SRC_BOLD = 400, 700
+SRC_REGULAR, SRC_BOLD = 300, 400   # Cascadia Light -> our Regular, Cascadia Regular -> our Bold
 OUT_REGULAR, OUT_BOLD = 400, 700
 
 # Fractions of the cut span to compare source against output at: both ends and the middle.
 PROBES = (0.0, 0.5, 1.0)
 
-# Rounding floor away from the default, in font units at 2048 upem. Exact equality is required at
-# the default itself, which is upstream's Regular master untouched.
+# Rounding floor, in font units at 2048 upem: the Regular is upstream's Light, an interpolation
+# that is not on integer coordinates, so rebasing the default onto it rounds once.
 UNIT_TOLERANCE = 1
 
 # Must survive byte for byte. `cvt `/`cvar` are deliberately absent: they carry hinting control
@@ -438,11 +438,13 @@ def stage_scope(report):
                      f"{filename}: cvt/cvar present (hinting still varies with weight)")
         # The control values the hinting reads at Regular and at Bold -- upstream's two masters,
         # the reason this cut exists -- must be upstream's own, value for value.
-        for wght in (OUT_REGULAR, OUT_BOLD):
-            want = list(instancer.instantiateVariableFont(TTFont(src_path(spec)), {"wght": wght})["cvt "].values)
-            got = list(instancer.instantiateVariableFont(TTFont(out_path(filename)), {"wght": wght})["cvt "].values)
-            report.check(want == got,
-                         f"{filename}: all {len(want)} hinting control values at wght {wght} equal upstream's")
+        for src_w, out_w in ((SRC_REGULAR, OUT_REGULAR), (SRC_BOLD, OUT_BOLD)):
+            want = list(instancer.instantiateVariableFont(TTFont(src_path(spec)), {"wght": src_w})["cvt "].values)
+            got = list(instancer.instantiateVariableFont(TTFont(out_path(filename)), {"wght": out_w})["cvt "].values)
+            worst = max(abs(a - b) for a, b in zip(want, got)) if len(want) == len(got) else None
+            report.check(worst is not None and worst <= UNIT_TOLERANCE,
+                         f"{filename}: all {len(want)} hinting control values at out {out_w} equal "
+                         f"upstream's at {src_w} within {UNIT_TOLERANCE} unit (worst {worst})")
 
         # Outlines and positioning: the same slice of the same design space, under new labels.
         for fraction in PROBES:
@@ -487,11 +489,12 @@ def stage_scope(report):
             report.check(vanished <= justified,
                          f"{filename}: {tag} features kept ({len(got)}/{len(want)})",
                          f"lost {sorted(vanished - justified)}")
-            # Lookups in effect at both ends of the axis. Source and output share user space
-            # 400..700 and the same default, so normalised 0.0 and 1.0 are the same weights in both.
-            for at, label_ in ((0.0, "Regular"), (1.0, "Bold")):
-                want_at = feature_shapes(full_src, tag, {"wght": at})
-                got_at = feature_shapes(full_out, tag, {"wght": at})
+            # Lookups in effect at both ends of the axis: the source at its own normalised design
+            # coordinates for Light and Regular, the output at 0.0 and 1.0.
+            lo, hi = cut_span_in_source_design_space(full_src)
+            for src_at, out_at, label_ in ((lo, 0.0, "Regular"), (hi, 1.0, "Bold")):
+                want_at = feature_shapes(full_src, tag, {"wght": src_at})
+                got_at = feature_shapes(full_out, tag, {"wght": out_at})
                 changed = {t for t in set(want_at) & set(got_at) if want_at[t] != got_at[t]}
                 report.check(not changed,
                              f"{filename}: {tag} lookups in effect at {label_} unchanged",
