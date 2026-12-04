@@ -1,71 +1,57 @@
 # rnetonetmono
 
-**rnetonetmono** is [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) renamed and
-re-hinted for Windows, with a lighter pairing of its static fonts:
+**rnetonetmono** é o [Intel One Mono](https://github.com/intel/intel-one-mono) com outro nome, e
+nada mais. Os oito estilos do original, com o hinting VTT feito à mão pela Intel:
 
-| rnetonetmono | JetBrains Mono file |
+| rnetonetmono | Arquivo do Intel One Mono |
 |---|---|
-| **Regular** | `JetBrainsMono-Light.ttf` |
-| **Italic** | `JetBrainsMono-LightItalic.ttf` |
-| **Bold** | `JetBrainsMono-Regular.ttf` |
-| **Bold Italic** | `JetBrainsMono-Italic.ttf` |
+| Light / Light Italic | `IntelOneMono-Light.ttf` / `-LightItalic.ttf` |
+| **Regular** / Italic | `IntelOneMono-Regular.ttf` / `-Italic.ttf` |
+| Medium / Medium Italic | `IntelOneMono-Medium.ttf` / `-MediumItalic.ttf` |
+| **Bold** / Bold Italic | `IntelOneMono-Bold.ttf` / `-BoldItalic.ttf` |
 
 ```
-sources/          upstream JetBrains Mono files (see sources/SOURCES.md)
-rnetonetmono/     rnetonetmono-Regular.ttf  -Italic.ttf  -Bold.ttf  -BoldItalic.ttf
+sources/          TTFs do Intel One Mono, copiados do original (ver sources/SOURCES.md)
+rnetonetmono/     rnetonetmono-Light.ttf ... rnetonetmono-BoldItalic.ttf (8 arquivos)
+pipeline/         update_sources.py, build.py, validate.py
 ```
 
-**Install:** the four `.ttf` files in `rnetonetmono/` are the deliverable, also published as a zip
-on the [releases](../../releases) page. In VS Code: `"editor.fontFamily": "rnetonetmono"` (ligatures:
-`"editor.fontLigatures": true`).
+## Instalar
 
-## What changes
+Os oito `.ttf` de `rnetonetmono/` são o produto final, também publicados em zip na página de
+[releases](../../releases). No VS Code: `"editor.fontFamily": "rnetonetmono"` (ligaduras:
+`"editor.fontLigatures": true`). Light e Medium aparecem como famílias `rnetonetmono Light` e
+`rnetonetmono Medium` em programas mais antigos, como no original.
 
-Outlines, ligatures, metrics, copyright, trademark and licence are JetBrains', byte for byte. Only
-these change:
+## O que muda
 
-- the hinting. JetBrains uses ttfautohint's defaults; the build strips that and runs the same
-  ttfautohint with two options, for sharper text on Windows (VS Code, Notepad, DataGrip):
-  - `--x-height-snapping-exceptions="6-"`: the x-height goes to the nearest pixel instead of being
-    rounded up, so lowercase and capitals stay within half a pixel of the design at every size
-    (the default is up to ~1 px off; at 20 px it draws capitals 0.6 px short);
-  - `--stem-width-mode=sss` (strong for grayscale, GDI and DirectWrite): horizontal strokes snap to
-    whole pixels; by default only GDI does this. Crisper bars, a little more "pixel" in look.
+Só os nomes. Em cada registro da tabela `name`, "Intel One Mono" vira "rnetonetmono" e
+"IntelOneMono" vira "rnetonetmono" (família, estilo, nome completo, nome PostScript, ID único,
+família tipográfica). A assinatura digital (`DSIG`) sai, porque a da Intel deixa de valer quando
+qualquer byte muda.
 
-  ttfautohint only hints the vertical axis, so character widths, spacing and the horizontal shape
-  of every glyph are untouched; only the glyph programs and `prep` differ from upstream;
-- the names that identify the font (family, style, full name, PostScript name, unique ID); the
-  typographic family names are removed, since the four files form a complete family;
-- the weight class (400 Regular, 700 Bold) and the Regular/Bold/Italic style bits, because the files
-  come from other weights and Windows would otherwise see two "Regular" fonts.
+Contornos, hinting, ligaduras, métricas, pesos e bits de estilo continuam byte a byte iguais.
+`pipeline/validate.py` falha se qualquer outra coisa mudar.
 
-`pipeline/validate.py` fails if anything else differs, glyph outlines included.
+## Licença e nome
 
-## Building
+O Intel One Mono usa a **SIL Open Font License 1.1** com **nome reservado "Intel"**: uma versão
+modificada não pode usar "Intel" no nome da fonte. Por isso o validador falha se "Intel" sobrar em
+algum nome; o copyright e a licença, que citam a Intel, ficam como estão, como a OFL exige. O
+`sources/OFL.txt` vai junto em todo zip de release.
+
+## Build
 
 ```sh
-uv run pipeline/update_sources.py   # JetBrains Mono master -> sources/
-uv run pipeline/build.py            # re-hint + rename -> rnetonetmono/
-uv run pipeline/validate.py         # non-zero exit if anything beyond hinting/names/style bits changed
+uv run pipeline/update_sources.py   # main do Intel One Mono -> sources/
+uv run pipeline/build.py            # renomeia -> rnetonetmono/
+uv run pipeline/validate.py         # falha se algo além dos nomes mudou
 ```
 
-The build is byte-reproducible (ttfautohint pinned via `ttfautohint-py==0.6.1`). GitHub Actions:
-`release` rebuilds on every push to `main` that
-touches the sources, the pipeline or the fonts, checks the committed fonts against a fresh build,
-validates and publishes a dated release (`vYYYY.MM.DD`); `update-sources` checks JetBrains Mono every
-Monday and opens a pull request when its fonts change.
+O build é reprodutível. GitHub Actions: `release` regera a cada push em `main` que toque as fontes
+de origem, o pipeline ou as fontes geradas, confere as fontes do repositório contra um build novo,
+valida e publica um release datado (`vAAAA.MM.DD`); `update-sources` confere o Intel One Mono toda
+segunda-feira e abre um pull request quando as fontes mudam.
 
-## Earlier builds
-
-The pure rebrand with JetBrains' own hinting (release `v2026.12.04`) is on
-[`legado/jetbrains-rebrand`](../../tree/legado/jetbrains-rebrand).
-The Cascadia Mono-based rnetonetmono (variable, Regular = Cascadia wght 333, Bold = 380) and its
-earlier cuts live on branches: [`legado/cascadia-333-380`](../../tree/legado/cascadia-333-380)
-(release `v2026.12.03.7`), `legado/rnetonet-340-385`, `legado/rnetonet-325-375`,
-`legado/rnetonet-300-350`, `legado/rnetonet-300-400`, `legado/rnetonetcode-e-mono`,
-`legado/rnetonet-400-700` and `legado/rnetonet-325`.
-
-## Licence
-
-SIL Open Font License 1.1, as JetBrains Mono, which reserves no font name. `sources/OFL.txt`
-travels with the fonts in every release zip.
+Os releases até `v2026.12.04.2` são de versões anteriores, baseadas no JetBrains Mono e no Cascadia
+Mono; o histórico delas continua nos commits de `main`.

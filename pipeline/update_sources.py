@@ -2,48 +2,50 @@
 # requires-python = ">=3.12"
 # dependencies = []
 # ///
-"""Fetch the current JetBrains Mono static fonts into `sources/`.
+"""Copia os TTFs atuais do Intel One Mono para `sources/`.
 
-Resolves the head of github.com/JetBrains/JetBrainsMono `master` with `git ls-remote` (no API
-token needed) and downloads, byte for byte, from that exact commit:
+Resolve a ponta do branch `main` de github.com/intel/intel-one-mono com `git ls-remote` (sem
+token) e baixa, byte a byte, desse commit exato os oito `fonts/intel-one-mono-ttf/*.ttf` e o
+`OFL.txt`. Depois reescreve `sources/SOURCES.md` com o commit e o SHA-256 de cada arquivo.
 
-    fonts/ttf/JetBrainsMono-Light.ttf        fonts/ttf/JetBrainsMono-LightItalic.ttf
-    fonts/ttf/JetBrainsMono-Regular.ttf      fonts/ttf/JetBrainsMono-Italic.ttf
-    OFL.txt
-
-then rewrites `sources/SOURCES.md` with the commit and the SHA-256 of each file.
-
-Usage:
-    uv run pipeline/update_sources.py           # master as it is now
-    uv run pipeline/update_sources.py <commit>  # a specific commit
+Uso:
+    uv run pipeline/update_sources.py           # main como está agora
+    uv run pipeline/update_sources.py <commit>  # um commit específico
 """
 
 from __future__ import annotations
 
 import hashlib
-import os
 import pathlib
 import re
 import subprocess
 import sys
 import urllib.request
 
-REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SRC_DIR = os.path.join(REPO, "sources")
-UPSTREAM = "https://github.com/JetBrains/JetBrainsMono"
-RAW = "https://raw.githubusercontent.com/JetBrains/JetBrainsMono"
+REPO = pathlib.Path(__file__).resolve().parent.parent
+SRC_DIR = REPO / "sources"
+UPSTREAM = "https://github.com/intel/intel-one-mono"
+RAW = "https://raw.githubusercontent.com/intel/intel-one-mono"
+STYLES = (
+    "Light",
+    "LightItalic",
+    "Regular",
+    "Italic",
+    "Medium",
+    "MediumItalic",
+    "Bold",
+    "BoldItalic",
+)
 FILES = {
-    "JetBrainsMono-Light.ttf": "fonts/ttf/JetBrainsMono-Light.ttf",
-    "JetBrainsMono-LightItalic.ttf": "fonts/ttf/JetBrainsMono-LightItalic.ttf",
-    "JetBrainsMono-Regular.ttf": "fonts/ttf/JetBrainsMono-Regular.ttf",
-    "JetBrainsMono-Italic.ttf": "fonts/ttf/JetBrainsMono-Italic.ttf",
-    "OFL.txt": "OFL.txt",
+    f"IntelOneMono-{s}.ttf": f"fonts/intel-one-mono-ttf/IntelOneMono-{s}.ttf"
+    for s in STYLES
 }
+FILES["OFL.txt"] = "OFL.txt"
 
 
-def master_commit() -> str:
+def main_commit() -> str:
     out = subprocess.run(
-        ["git", "ls-remote", UPSTREAM, "refs/heads/master"],
+        ["git", "ls-remote", UPSTREAM, "refs/heads/main"],
         check=True,
         capture_output=True,
         text=True,
@@ -60,36 +62,39 @@ def sha(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def main() -> int:
-    commit = sys.argv[1] if len(sys.argv) > 1 else master_commit()
-    if not re.fullmatch(r"[0-9a-f]{40}", commit):
-        sys.exit(f"not a full commit hash: {commit}")
-
-    files = {name: fetch(f"{RAW}/{commit}/{path}") for name, path in FILES.items()}
-    os.makedirs(SRC_DIR, exist_ok=True)
-    unchanged = all(
-        os.path.exists(os.path.join(SRC_DIR, name))
-        and sha(pathlib.Path(SRC_DIR, name).read_bytes()) == sha(data)
-        for name, data in files.items()
+def write_sources(commit: str, files: dict[str, bytes]) -> bool:
+    """Grava os arquivos e o SOURCES.md; devolve True se algo mudou."""
+    SRC_DIR.mkdir(exist_ok=True)
+    changed = any(
+        not (SRC_DIR / n).exists() or (SRC_DIR / n).read_bytes() != d
+        for n, d in files.items()
     )
     for name, data in files.items():
-        with open(os.path.join(SRC_DIR, name), "wb") as handle:
-            handle.write(data)
+        (SRC_DIR / name).write_bytes(data)
     rows = "\n".join(
         f"| `{name}` | `{FILES[name]}` | `{sha(data)}` |"
         for name, data in files.items()
     )
-    with open(os.path.join(SRC_DIR, "SOURCES.md"), "w", encoding="utf-8") as handle:
-        handle.write(
-            "# Upstream sources\n\n"
-            f"JetBrains Mono, copied byte for byte from {UPSTREAM} at commit `{commit}`.\n"
-            "Refreshed by `pipeline/update_sources.py`; do not edit by hand.\n\n"
-            "| File | Upstream path | SHA-256 |\n|---|---|---|\n" + rows + "\n"
-        )
+    (SRC_DIR / "SOURCES.md").write_text(
+        "# Fontes de origem\n\n"
+        f"Intel One Mono, copiado byte a byte de {UPSTREAM} no commit `{commit}`.\n"
+        "Atualizado por `pipeline/update_sources.py`; não edite à mão.\n\n"
+        "| Arquivo | Caminho no original | SHA-256 |\n|---|---|---|\n" + rows + "\n",
+        encoding="utf-8",
+    )
+    return changed
+
+
+def main() -> int:
+    commit = sys.argv[1] if len(sys.argv) > 1 else main_commit()
+    if not re.fullmatch(r"[0-9a-f]{40}", commit):
+        sys.exit(f"não é um hash de commit completo: {commit}")
+    files = {name: fetch(f"{RAW}/{commit}/{path}") for name, path in FILES.items()}
+    changed = write_sources(commit, files)
     print(
-        "sources/ already up to date"
-        if unchanged
-        else f"sources/ now holds JetBrains Mono at {commit}"
+        f"sources/ agora tem o Intel One Mono em {commit}"
+        if changed
+        else "sources/ já está atualizado"
     )
     return 0
 

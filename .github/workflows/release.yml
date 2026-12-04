@@ -1,8 +1,8 @@
 name: release
 
-# Rebuilds (re-hints and renames) rnetonetmono from JetBrains Mono, checks that the committed
-# fonts are exactly what the pipeline produces, runs the validator and publishes a dated release with the zip.
-# Version = build date in Bahia time: v2026.12.04; a second release the same day gets .2, .3...
+# Regera o rnetonetmono a partir do Intel One Mono, confere que as fontes do repositório são
+# exatamente o que o pipeline produz, roda o validador e publica um release datado com o zip.
+# Versão = data do build no horário da Bahia: v2026.12.04; um segundo release no mesmo dia vira .2, .3...
 
 on:
   push:
@@ -48,16 +48,16 @@ jobs:
           existing=$(git ls-remote --tags --refs origin "refs/tags/v$date*" | awk -F/ '{print $3}')
           version="$date"; n=1
           while grep -qx "v$version" <<< "$existing"; do n=$((n + 1)); version="$date.$n"; done
-          upstream=$(uv run --with fonttools==4.67.0 python -c "from fontTools.ttLib import TTFont; import re; print(re.search(r'\d+\.\d+', TTFont('sources/JetBrainsMono-Light.ttf')['name'].getDebugName(5)).group(0))")
+          upstream=$(uv run --with fonttools==4.67.0 python -c "from fontTools.ttLib import TTFont; import re; print(re.search(r'\d+\.\d+', TTFont('sources/IntelOneMono-Regular.ttf')['name'].getDebugName(5)).group(0))")
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "upstream=$upstream" >> "$GITHUB_OUTPUT"
 
-      - name: Zip (fonts + licence only)
+      - name: Zip (só fontes e licença)
         run: |
           dir="rnetonetmono-${{ steps.version.outputs.version }}"
           mkdir "$dir"
           cp rnetonetmono/*.ttf "$dir"/
-          cp sources/OFL.txt "$dir"/   # the OFL must travel with the fonts
+          cp sources/OFL.txt "$dir"/   # a OFL tem de acompanhar as fontes
           (cd "$dir" && sha256sum *.ttf > SHA256SUMS)
           zip -r "$dir.zip" "$dir"
           unzip -l "$dir.zip"
@@ -67,15 +67,15 @@ jobs:
         with:
           tag_name: v${{ steps.version.outputs.version }}
           target_commitish: ${{ github.sha }}
-          name: rnetonetmono ${{ steps.version.outputs.version }} (JetBrains Mono ${{ steps.version.outputs.upstream }})
+          name: rnetonetmono ${{ steps.version.outputs.version }} (Intel One Mono ${{ steps.version.outputs.upstream }})
           make_latest: true
           files: rnetonetmono-${{ steps.version.outputs.version }}.zip
           body: |
-            JetBrains Mono ${{ steps.version.outputs.upstream }} renamed **rnetonetmono**:
-            Regular = JetBrains Mono Light, Bold = JetBrains Mono Regular, with their italics.
+            Intel One Mono ${{ steps.version.outputs.upstream }} renomeado para **rnetonetmono**: os oito
+            estilos (Light, Regular, Medium e Bold, cada um com itálico).
 
-            Re-hinted with ttfautohint for Windows (x-height to the nearest pixel, strong stem
-            widths); outlines, ligatures and metrics are JetBrains', byte for byte, and only the
-            names and weight/style fields change besides. Licence: SIL OFL 1.1 (`OFL.txt` in the zip).
+            Só os nomes mudam (e sai a assinatura digital da Intel, que deixaria de valer). Contornos,
+            hinting VTT da Intel, ligaduras, métricas e pesos são os do original, byte a byte.
+            Licença: SIL OFL 1.1 com nome reservado "Intel" (`OFL.txt` no zip).
 
             Commit: ${{ github.sha }}
