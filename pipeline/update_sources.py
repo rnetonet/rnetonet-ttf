@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import pathlib
 import re
 import subprocess
 import sys
@@ -42,7 +43,10 @@ FILES = {
 
 def master_commit() -> str:
     out = subprocess.run(
-        ["git", "ls-remote", UPSTREAM, "refs/heads/master"], check=True, capture_output=True, text=True
+        ["git", "ls-remote", UPSTREAM, "refs/heads/master"],
+        check=True,
+        capture_output=True,
+        text=True,
     ).stdout
     return out.split()[0]
 
@@ -65,13 +69,16 @@ def main() -> int:
     os.makedirs(SRC_DIR, exist_ok=True)
     unchanged = all(
         os.path.exists(os.path.join(SRC_DIR, name))
-        and sha(open(os.path.join(SRC_DIR, name), "rb").read()) == sha(data)
+        and sha(pathlib.Path(SRC_DIR, name).read_bytes()) == sha(data)
         for name, data in files.items()
     )
     for name, data in files.items():
         with open(os.path.join(SRC_DIR, name), "wb") as handle:
             handle.write(data)
-    rows = "\n".join(f"| `{name}` | `{FILES[name]}` | `{sha(data)}` |" for name, data in files.items())
+    rows = "\n".join(
+        f"| `{name}` | `{FILES[name]}` | `{sha(data)}` |"
+        for name, data in files.items()
+    )
     with open(os.path.join(SRC_DIR, "SOURCES.md"), "w", encoding="utf-8") as handle:
         handle.write(
             "# Upstream sources\n\n"
@@ -79,7 +86,11 @@ def main() -> int:
             "Refreshed by `pipeline/update_sources.py`; do not edit by hand.\n\n"
             "| File | Upstream path | SHA-256 |\n|---|---|---|\n" + rows + "\n"
         )
-    print("sources/ already up to date" if unchanged else f"sources/ now holds JetBrains Mono at {commit}")
+    print(
+        "sources/ already up to date"
+        if unchanged
+        else f"sources/ now holds JetBrains Mono at {commit}"
+    )
     return 0
 
 

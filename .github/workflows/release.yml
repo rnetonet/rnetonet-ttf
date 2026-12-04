@@ -1,7 +1,7 @@
 name: release
 
-# Rebuilds rnetonetmono from JetBrains Mono, checks that the committed fonts are exactly what the
-# pipeline produces, runs the validator and publishes a dated release with the zip.
+# Rebuilds (re-hints and renames) rnetonetmono from JetBrains Mono, checks that the committed
+# fonts are exactly what the pipeline produces, runs the validator and publishes a dated release with the zip.
 # Version = build date in Bahia time: v2026.12.04; a second release the same day gets .2, .3...
 
 on:
@@ -74,7 +74,8 @@ jobs:
             JetBrains Mono ${{ steps.version.outputs.upstream }} renamed **rnetonetmono**:
             Regular = JetBrains Mono Light, Bold = JetBrains Mono Regular, with their italics.
 
-            Only the names and the weight/style fields change; outlines, hinting, ligatures and
-            metrics are JetBrains', byte for byte. Licence: SIL OFL 1.1 (`OFL.txt` in the zip).
+            Re-hinted with ttfautohint for Windows (x-height to the nearest pixel, strong stem
+            widths); outlines, ligatures and metrics are JetBrains', byte for byte, and only the
+            names and weight/style fields change besides. Licence: SIL OFL 1.1 (`OFL.txt` in the zip).
 
             Commit: ${{ github.sha }}

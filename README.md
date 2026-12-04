@@ -1,7 +1,7 @@
 # rnetonetmono
 
-**rnetonetmono** is [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) renamed, with a
-lighter pairing of its static fonts:
+**rnetonetmono** is [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) renamed and
+re-hinted for Windows, with a lighter pairing of its static fonts:
 
 | rnetonetmono | JetBrains Mono file |
 |---|---|
@@ -19,33 +19,46 @@ rnetonetmono/     rnetonetmono-Regular.ttf  -Italic.ttf  -Bold.ttf  -BoldItalic.
 on the [releases](../../releases) page. In VS Code: `"editor.fontFamily": "rnetonetmono"` (ligatures:
 `"editor.fontLigatures": true`).
 
-## Just a rebranding
+## What changes
 
-Outlines, hinting (JetBrains' ttfautohint), ligatures, metrics, copyright, trademark and licence are
-JetBrains', byte for byte. Only these change:
+Outlines, ligatures, metrics, copyright, trademark and licence are JetBrains', byte for byte. Only
+these change:
 
+- the hinting. JetBrains uses ttfautohint's defaults; the build strips that and runs the same
+  ttfautohint with two options, for sharper text on Windows (VS Code, Notepad, DataGrip):
+  - `--x-height-snapping-exceptions="6-"`: the x-height goes to the nearest pixel instead of being
+    rounded up, so lowercase and capitals stay within half a pixel of the design at every size
+    (the default is up to ~1 px off; at 20 px it draws capitals 0.6 px short);
+  - `--stem-width-mode=sss` (strong for grayscale, GDI and DirectWrite): horizontal strokes snap to
+    whole pixels; by default only GDI does this. Crisper bars, a little more "pixel" in look.
+
+  ttfautohint only hints the vertical axis, so character widths, spacing and the horizontal shape
+  of every glyph are untouched; only the glyph programs and `prep` differ from upstream;
 - the names that identify the font (family, style, full name, PostScript name, unique ID); the
   typographic family names are removed, since the four files form a complete family;
 - the weight class (400 Regular, 700 Bold) and the Regular/Bold/Italic style bits, because the files
   come from other weights and Windows would otherwise see two "Regular" fonts.
 
-`pipeline/validate.py` fails if anything else differs.
+`pipeline/validate.py` fails if anything else differs, glyph outlines included.
 
 ## Building
 
 ```sh
 uv run pipeline/update_sources.py   # JetBrains Mono master -> sources/
-uv run pipeline/build.py            # rename -> rnetonetmono/
-uv run pipeline/validate.py         # non-zero exit if anything beyond names/style bits changed
+uv run pipeline/build.py            # re-hint + rename -> rnetonetmono/
+uv run pipeline/validate.py         # non-zero exit if anything beyond hinting/names/style bits changed
 ```
 
-The build is byte-reproducible. GitHub Actions: `release` rebuilds on every push to `main` that
+The build is byte-reproducible (ttfautohint pinned via `ttfautohint-py==0.6.1`). GitHub Actions:
+`release` rebuilds on every push to `main` that
 touches the sources, the pipeline or the fonts, checks the committed fonts against a fresh build,
 validates and publishes a dated release (`vYYYY.MM.DD`); `update-sources` checks JetBrains Mono every
 Monday and opens a pull request when its fonts change.
 
 ## Earlier builds
 
+The pure rebrand with JetBrains' own hinting (release `v2026.12.04`) is on
+[`legado/jetbrains-rebrand`](../../tree/legado/jetbrains-rebrand).
 The Cascadia Mono-based rnetonetmono (variable, Regular = Cascadia wght 333, Bold = 380) and its
 earlier cuts live on branches: [`legado/cascadia-333-380`](../../tree/legado/cascadia-333-380)
 (release `v2026.12.03.7`), `legado/rnetonet-340-385`, `legado/rnetonet-325-375`,
