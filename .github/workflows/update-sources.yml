@@ -1,7 +1,8 @@
 name: update-sources
 
-# Once a week, checks github.com/microsoft/cascadia-code for a newer release. If there is one,
-# refreshes sources/, rebuilds the family and opens a pull request; merging it publishes a release.
+# Once a week, checks github.com/JetBrains/JetBrainsMono for changed Light/Regular fonts. If they
+# changed, refreshes sources/, rebuilds and validates, and opens a pull request; merging it
+# publishes a release.
 
 on:
   schedule:
@@ -20,19 +21,19 @@ jobs:
 
       - uses: astral-sh/setup-uv@v7
 
-      - name: Fetch the newest Cascadia
+      - name: Fetch the current JetBrains Mono
         run: uv run pipeline/update_sources.py
 
-      - name: Rebuild if it changed
+      - name: Rebuild if the fonts changed
         id: changed
         run: |
-          if git diff --quiet -- sources; then
+          if git diff --quiet -- sources/*.ttf sources/OFL.txt; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
           else
             uv run pipeline/build.py
             uv run pipeline/validate.py
             echo "changed=true" >> "$GITHUB_OUTPUT"
-            echo "tag=$(grep -o 'Cascadia v[0-9.]*' sources/SOURCES.md | head -1 | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
+            echo "commit=$(grep -o 'commit `[0-9a-f]*`' sources/SOURCES.md | tr -d '`' | cut -d' ' -f2 | cut -c1-12)" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Open a pull request
@@ -40,12 +41,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag="${{ steps.changed.outputs.tag }}"
-          branch="cascadia/$tag"
+          commit="${{ steps.changed.outputs.commit }}"
+          branch="jetbrains/$commit"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git switch -c "$branch"
           git add sources rnetonetmono
-          git commit -m "Cascadia $tag"
+          git commit -m "JetBrains Mono at $commit"
           git push -u origin "$branch"
-          gh pr create --title "Cascadia $tag" --body "New upstream Cascadia release, rebuilt and validated by update-sources."
+          gh pr create --title "JetBrains Mono at $commit" --body "Upstream fonts changed; rebuilt and validated by update-sources."

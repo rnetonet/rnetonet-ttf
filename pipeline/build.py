@@ -2,293 +2,96 @@
 # requires-python = ">=3.12"
 # dependencies = ["fonttools==4.67.0"]
 # ///
-"""Build the `rnetonetmono` variable family by rebranding Cascadia Mono.
+"""Build `rnetonetmono`: JetBrains Mono's static fonts, renamed.
 
-Two files, from upstream Cascadia Mono's variable fonts in `sources/`:
+    sources/JetBrainsMono-Light.ttf        -> rnetonetmono/rnetonetmono-Regular.ttf
+    sources/JetBrainsMono-LightItalic.ttf  -> rnetonetmono/rnetonetmono-Italic.ttf
+    sources/JetBrainsMono-Regular.ttf      -> rnetonetmono/rnetonetmono-Bold.ttf
+    sources/JetBrainsMono-Italic.ttf       -> rnetonetmono/rnetonetmono-BoldItalic.ttf
 
-    sources/CascadiaMono.ttf        -> rnetonetmono/rnetonetmono-Roman.ttf
-    sources/CascadiaMonoItalic.ttf  -> rnetonetmono/rnetonetmono-Italic.ttf
+A rebranding and nothing else. Outlines, hinting (JetBrains' ttfautohint), ligatures, metrics,
+copyright, trademark and licence are byte for byte JetBrains'. What changes:
 
-Cascadia Mono is Cascadia Code without the programming ligatures, so `->`, `!=` and `===` stay
-plain characters.
+- the names that identify the font (nameIDs 1, 2, 3, 4, 6); the typographic family names
+  (16, 17) are removed, since the four files already make a complete Regular/Italic/Bold/Bold
+  Italic family;
+- the three fields operating systems use to tell those four styles apart, because the files
+  come from other weights: the weight class (`OS/2.usWeightClass`: 400 for Regular, 700 for
+  Bold, instead of Light's and Regular's own) and the Regular/Bold/Italic style bits
+  (`OS/2.fsSelection`, `head.macStyle`). Without them Windows would see two "Regular" fonts.
 
-This is a **rebranding pipeline**. Nothing is redrawn and nothing is re-hinted: outlines, the
-TrueType hinting (`fpgm`/`prep`/`cvt `/`cvar` and every glyph's instruction stream) and the layout
-tables come from upstream untouched. Two things happen.
-
-1. THE WEIGHT AXIS IS CUT DOWN TO 333..380 AND RELABELLED.
-
-   Upstream's `wght` runs 200-400-700 with six named instances. Its hinting program (`fpgm`,
-   `prep`, every glyph's instructions) is the same at every weight; only the control values in
-   `cvt `/`cvar` vary, set by hand at three masters -- ExtraLight 200, Regular 400, Bold 700 --
-   and interpolated in between, in step with the outlines. This family ships light:
-
-       source wght 333 (between Light 300 and SemiLight 350) -> output wght 400 (Regular, default)
-       source wght 380 (between SemiLight 350 and Regular 400) -> output wght 700 (Bold)
-
-   Regular's vertical stems are about 1.55 px at 20 px (Cascadia Light: 1.3, Regular: 2.1), and
-   Bold carries about 1.2x the ink of Regular, a quiet bold. Both sit midway between the two
-   previous cuts (325/375 and 340/385).
-   Both lie between the ExtraLight and Regular masters, so both run the full hinting program with
-   interpolated control values.
-
-   Step one is `instancer.instantiateVariableFont(font, {"wght": (333, 333, 380)})`: the font
-   stays variable, the axis is restricted to 333..380 and the default moves onto 333, so `glyf`
-   holds the 333 outlines and `cvt ` the 333 control values, rebased through `cvar`, with
-   `gvar`/`cvar`/`HVAR`/`GDEF` carrying the deltas that reach 380. 333 is an interpolation, not
-   drawn on integer coordinates, so rebasing the default onto it rounds to the nearest font unit
-   (1/2048 em).
-
-   Step two is the relabel: `fvar`'s endpoints 333/333/380 become 400/400/700. This cannot move
-   an outline: variation data lives in normalised space and an `fvar` triple only decides how a
-   user-space number is projected onto it. Both triples project their ends to 0.0 and 1.0 and
-   their midpoints (356.5 and 550) to 0.5, so `wght=400` renders what source 333 did, `wght=700`
-   what source 380 did, and anything between maps linearly. `validate.py` proves it by instancing
-   both at matched positions.
-
-2. THE METADATA IS REBRANDED. Family, subfamily, unique ID, full name, PostScript name and the
-   variations PostScript prefix (nameID 25) are rewritten; `fvar` gets two named instances
-   (Regular, Bold); `STAT` is rebuilt with a two-value `wght` axis and an `ital` axis; `OS/2` and
-   `head` get the weight class and style bits that go with a Regular default.
-
-OFL compliance: Cascadia ships under the SIL OFL 1.1 with Reserved Font Name "Cascadia Code".
-The families are renamed, so the reserved name is not used. Copyright (nameID 0), licence (13),
-licence URL (14) and the author/vendor acknowledgements (8, 9, 11, 12) are preserved verbatim;
-the trademark line (7) is dropped, since these files are not Cascadia. `sources/LICENSE` travels
-with the release zip.
-
-Filenames avoid the `Family[wght].ttf` convention on purpose: a literal `[wght]` is a glob
-bracket expression and quietly breaks shell and Python globbing.
+`validate.py` checks that nothing else differs. The build is byte-reproducible: upstream's
+`head` timestamps are kept.
 
 Usage:
     uv run pipeline/build.py
-
-Run `uv run pipeline/validate.py` afterwards to check the outputs.
 """
 
+from __future__ import annotations
+
 import os
+import sys
 
-from fontTools.otlLib.builder import buildStatTable
 from fontTools.ttLib import TTFont
-from fontTools.ttLib.tables._f_v_a_r import NamedInstance
-from fontTools.varLib import instancer
 
-# Repo root, resolved from this file so the pipeline runs from any working directory.
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC_DIR = os.path.join(REPO, "sources")
-# family: (roman source, italic source)
-FAMILIES = {
-    "rnetonetmono": ("CascadiaMono.ttf", "CascadiaMonoItalic.ttf"),
+FAMILY = "rnetonetmono"
+OUT_DIR = os.path.join(REPO, FAMILY)
+
+# style: (source file, weight class, bold, italic)
+STYLES = {
+    "Regular": ("JetBrainsMono-Light.ttf", 400, False, False),
+    "Italic": ("JetBrainsMono-LightItalic.ttf", 400, False, True),
+    "Bold": ("JetBrainsMono-Regular.ttf", 700, True, False),
+    "Bold Italic": ("JetBrainsMono-Italic.ttf", 700, True, True),
 }
-WINDOWS = (3, 1, 0x409)
-
-ITALIC, BOLD, REGULAR, USE_TYPO, WWS = 1 << 0, 1 << 5, 1 << 6, 1 << 7, 1 << 8
-ELIDABLE = 0x2
-
-# The cut: upstream wght 333 as Regular and 380 as Bold, between its named weights. The span
-# 333..380 is relabelled to 400..700 so the OS reads a Regular and a Bold.
-SRC_REGULAR, SRC_BOLD = 333, 380   # Cascadia wght 333 and 380
-OUT_REGULAR, OUT_BOLD = 400, 700   # our Regular, our Bold
-
-# Names that describe Cascadia and must not survive the rename. 1-6 are rewritten; 7 is the
-# Microsoft trademark line; 16/17 are the typographic family/subfamily, redundant once 1/2 are
-# RIBBI-correct; 18/20/21/22 are legacy name slots that must not describe the old family; 25 is
-# the variations PostScript prefix and is rewritten. Everything 256+ that the layout tables do
-# not point at goes too -- upstream's are all `fvar`/`STAT` labels, which are rebuilt below.
-DROP_IDS = {1, 2, 3, 4, 5, 6, 7, 16, 17, 18, 20, 21, 22, 25}
-
-# Where a feature can hide a UI label in the 256+ range. Cascadia's `ssXX` sets currently carry
-# none, but a source update could add them, and blanket-dropping 256+ would leave the feature UI
-# nameless. Collect whatever the layout tables reference and keep exactly those.
-FEATURE_NAME_ATTRS = (
-    "UINameID",
-    "FeatUILabelNameID",
-    "FeatUITooltipTextNameID",
-    "SampleTextNameID",
-    "FirstParamUILabelNameID",
-)
-
-REGULAR_WGHT = dict(value=OUT_REGULAR, name="Regular", flags=ELIDABLE, linkedValue=OUT_BOLD)
-BOLD_WGHT = dict(value=OUT_BOLD, name="Bold")
-ROMAN_ITAL = dict(value=0, name="Roman", flags=ELIDABLE, linkedValue=1)
-ITALIC_ITAL = dict(value=1, name="Italic")
-
-# One entry per output file. `instances` is (subfamily label, PostScript suffix, output wght);
-# the first is the default instance and reuses nameIDs 2 and 6 rather than minting new records,
-# which is what the OpenType spec asks for and what readers expect to find there.
-def cuts(family, roman, italic):
-    return [
-        dict(family=family, source=roman, suffix="Roman", subfamily="Regular", ps_suffix="Regular",
-             italic=False, prefix="Roman", stat_ital=ROMAN_ITAL,
-             instances=[("Regular", "Regular", OUT_REGULAR), ("Bold", "Bold", OUT_BOLD)]),
-        dict(family=family, source=italic, suffix="Italic", subfamily="Italic", ps_suffix="Italic",
-             italic=True, prefix="Italic", stat_ital=ITALIC_ITAL,
-             instances=[("Italic", "Italic", OUT_REGULAR), ("Bold Italic", "BoldItalic", OUT_BOLD)]),
-    ]
+FS_ITALIC, FS_BOLD, FS_REGULAR = 1 << 0, 1 << 5, 1 << 6
+REMOVED = (16, 17, 21, 22, 25)
 
 
-CUTS = [cut for family, sources in FAMILIES.items() for cut in cuts(family, *sources)]
+def ps_name(style: str) -> str:
+    return f"{FAMILY}-{style.replace(' ', '')}"
 
 
-def referenced_name_ids(font):
-    """nameIDs in the 256+ range that GSUB/GPOS feature parameters point at."""
-    ids = set()
-    for tag in ("GSUB", "GPOS"):
-        if tag not in font:
-            continue
-        feature_list = font[tag].table.FeatureList
-        if not feature_list:
-            continue
-        for record in feature_list.FeatureRecord:
-            params = record.Feature.FeatureParams
-            if params is None:
-                continue
-            for attr in FEATURE_NAME_ATTRS:
-                value = getattr(params, attr, None)
-                if value:
-                    ids.add(value)
-    return ids
-
-
-def vendor_id(os2):
-    """`achVendID` as text. Vendor IDs are NUL-padded to four bytes and str.strip() does not
-    remove NULs -- left alone they end up embedded in nameID 3."""
-    return os2.achVendID.replace("\x00", "").strip()
-
-
-def label(name, string):
-    """The nameID of a 256+ record holding exactly `string`, adding one if there is none.
-
-    `fvar` and `STAT` both need names for the axis and for each named position, and left to
-    themselves they mint a fresh record every time -- so a file ends up with "Weight" twice and
-    "Bold" twice. Interning them keeps one record per string."""
+def rebrand(font: TTFont, style: str, weight: int, bold: bool, italic: bool) -> None:
+    name = font["name"]
+    unique = name.getDebugName(3) or ""
+    prefix = unique.rsplit(";", 1)[0] if ";" in unique else ""  # "2.305;JB"
+    new = {
+        1: FAMILY,
+        2: style,
+        3: f"{prefix};{ps_name(style)}" if prefix else ps_name(style),
+        4: f"{FAMILY} {style}",
+        6: ps_name(style),
+    }
+    for nid in REMOVED:
+        name.removeNames(nameID=nid)
     for record in name.names:
-        if record.nameID >= 256 and record.platformID == WINDOWS[0] and str(record) == string:
-            return record.nameID
-    return name.addName(string, platforms=(WINDOWS,))
+        if record.nameID in new:
+            record.string = new[record.nameID]
+
+    os2 = font["OS/2"]
+    os2.usWeightClass = weight
+    fs = os2.fsSelection & ~(FS_ITALIC | FS_BOLD | FS_REGULAR)
+    fs |= (FS_BOLD if bold else 0) | (FS_ITALIC if italic else 0) | (0 if bold or italic else FS_REGULAR)
+    os2.fsSelection = fs
+    font["head"].macStyle = (1 if bold else 0) | (2 if italic else 0)
 
 
-def build(cut):
-    family = cut["family"]
-    source = cut["source"]
-    src_path = os.path.join(SRC_DIR, source)
-    # recalcTimestamp=False makes the build byte-reproducible. fontTools stamps `head.modified`
-    # with the wall clock on save, which is the only thing that differed between two runs of this
-    # script -- verified by diffing every table across two builds. Inheriting the source's
-    # timestamp instead means the committed binaries can be re-derived and compared byte for byte
-    # against the sources plus this file, which is the whole point of a rebranding pipeline.
-    font = TTFont(src_path, recalcTimestamp=False)
-
-    # Probe the layout tables before instancing, on the untouched source: whatever feature UI
-    # labels exist upstream are what must survive the 256+ purge.
-    keep = referenced_name_ids(font)
-
-    # 1. Cut the axis down to 333..380; the default moves onto 333.
-    #
-    # optimize=False turns off IUP delta re-optimization: it may drop deltas that interpolation
-    # reproduces to within half a unit, and this pipeline promises that nothing is redrawn.
-    instancer.instantiateVariableFont(
-        font, {"wght": (SRC_REGULAR, SRC_REGULAR, SRC_BOLD)}, inplace=True,
-        optimize=False, updateFontNames=False,
-    )
-    # fontTools packs GSUB/GPOS with HarfBuzz's repacker when uharfbuzz is importable, and the
-    # bytes then differ (the content does not). Always use fontTools' own packer so the build is
-    # byte-reproducible whatever happens to be installed.
-    font.cfg["fontTools.ttLib.tables.otBase:USE_HARFBUZZ_REPACKER"] = False
-
-    name, os2, head, fvar = font["name"], font["OS/2"], font["head"], font["fvar"]
-
-    # Read the source's version and vendor before the purge removes the records they live in.
-    version = name.getDebugName(5) or "Version 1.000"
-    id3 = name.getDebugName(3) or ""
-    ver_num = (id3.split(";")[0] if id3.split(";")[0]
-               else version.replace("Version ", "").split(";")[0].strip())
-    ps_name = f"{family}-{cut['ps_suffix']}"
-    vend = vendor_id(os2)
-
-    drop = DROP_IDS | {i for i in range(256, 32768) if i not in keep}
-    name.names = [r for r in name.names if r.nameID not in drop]
-    for name_id, value in (
-        (1, family),
-        (2, cut["subfamily"]),
-        (3, f"{ver_num};{vend};{ps_name}"),
-        (4, f"{family} {cut['subfamily']}"),
-        (5, version),
-        (6, ps_name),
-        # nameID 25 prefixes the PostScript name of any instance that has none of its own, so it
-        # must be alphanumeric and must not collide with nameID 6 for a different style.
-        (25, f"{family}{cut['prefix']}"),
-    ):
-        name.setName(value, name_id, *WINDOWS)
-
-    # 2. Name the axis and set the two named instances. Source and output user space coincide
-    #    (400..700), so the endpoints are only asserted, not moved.
-    axis = next(a for a in fvar.axes if a.axisTag == "wght")
-    assert (axis.minValue, axis.defaultValue, axis.maxValue) == (SRC_REGULAR, SRC_REGULAR, SRC_BOLD)
-    axis.minValue, axis.defaultValue, axis.maxValue = OUT_REGULAR, OUT_REGULAR, OUT_BOLD
-    axis.axisNameID = label(name, "Weight")
-
-    fvar.instances = []
-    for index, (style, ps_suffix, wght) in enumerate(cut["instances"]):
-        instance = NamedInstance()
-        instance.coordinates = {"wght": wght}
-        if index == 0:                       # the default instance: reuse nameIDs 2 and 6
-            instance.subfamilyNameID = 2
-            instance.postscriptNameID = 6
-        else:
-            instance.subfamilyNameID = label(name, style)
-            instance.postscriptNameID = label(name, f"{family}-{ps_suffix}")
-        fvar.instances.append(instance)
-
-    # 3. Style bits. The default instance is the Regular (or the Regular Italic), so no file is
-    #    "bold" at its default -- Bold lives on the axis, not in these flags.
-    os2.usWeightClass = OUT_REGULAR
-    os2.fsSelection = (os2.fsSelection & ~(ITALIC | BOLD | REGULAR)) | USE_TYPO | WWS
-    os2.fsSelection |= ITALIC if cut["italic"] else REGULAR
-    head.macStyle = (head.macStyle & ~0b11) | (0b10 if cut["italic"] else 0)
-
-    # buildStatTable accepts a nameID wherever it accepts a name string, so every label here
-    # is interned first and STAT ends up pointing at the same records `fvar` does.
-    def interned(value):
-        return dict(value, name=label(name, value["name"]))
-
-    buildStatTable(
-        font,
-        [
-            dict(tag="wght", name=axis.axisNameID, ordering=0,
-                 values=[interned(REGULAR_WGHT), interned(BOLD_WGHT)]),
-            dict(tag="ital", name=label(name, "Italic"), ordering=1,
-                 values=[interned(cut["stat_ital"])]),
-        ],
-        elidedFallbackName=label(name, "Regular"),
-    )
-
-    # buildStatTable adds Mac-platform records for its own names and the sources ship Mac copies
-    # of everything; strip both so the name table stays Windows-only.
-    name.names = [r for r in name.names if r.platformID != 1]
-
-    if "DSIG" in font:                       # invalidated by any edit; instancer drops it already
-        del font["DSIG"]
-
-    out = f"{family}-{cut['suffix']}.ttf"
-    out_dir = os.path.join(REPO, family)
-    os.makedirs(out_dir, exist_ok=True)
-    font.save(os.path.join(out_dir, out))
-    print(
-        f"{source:<26} -> {family}/{out:<26} "
-        f"wght={axis.minValue:.0f}-{axis.defaultValue:.0f}-{axis.maxValue:.0f} "
-        f"w={os2.usWeightClass} "
-        f"inst={[name.getDebugName(i.subfamilyNameID) for i in fvar.instances]} "
-        f"typo={'Y' if os2.fsSelection & USE_TYPO else 'n'} "
-        f"win={os2.usWinAscent}/{os2.usWinDescent} upem={head.unitsPerEm} "
-        f"names={len(name.names)} ui_labels={sorted(keep)}"
-    )
-
-
-def main():
-    for cut in CUTS:
-        build(cut)
+def main() -> int:
+    os.makedirs(OUT_DIR, exist_ok=True)
+    for style, (source, weight, bold, italic) in STYLES.items():
+        src = os.path.join(SRC_DIR, source)
+        if not os.path.exists(src):
+            sys.exit(f"missing {src}; run `uv run pipeline/update_sources.py`")
+        font = TTFont(src, recalcTimestamp=False)  # upstream dates: reproducible build
+        rebrand(font, style, weight, bold, italic)
+        dest = os.path.join(OUT_DIR, f"{ps_name(style)}.ttf")
+        font.save(dest)
+        print(f"{source:<30} -> {FAMILY}/{os.path.basename(dest)}  ({FAMILY} {style}, weight {weight})")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
