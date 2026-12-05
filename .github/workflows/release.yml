@@ -1,8 +1,7 @@
 name: release
 
-# Regera as duas famílias (rnetonetmono-one, do Intel One Mono, e rnetonetmono-cascadia, do
-# Cascadia Mono), confere que as fontes do repositório são exatamente o que o pipeline produz,
-# roda os validadores e publica um release datado com um zip por família.
+# Regera o rnetonetmono a partir do Cascadia Mono variável, confere que as fontes do repositório
+# são exatamente o que o pipeline produz, roda o validador e publica um release datado com o zip.
 # Versão = data do build no horário da Bahia: v2026.12.05; um segundo release no mesmo dia vira .2, .3...
 
 on:
@@ -11,8 +10,7 @@ on:
     paths:
       - sources/**
       - pipeline/**
-      - rnetonetmono-one/**
-      - rnetonetmono-cascadia/**
+      - rnetonetmono/**
       - .github/workflows/release.yml
   workflow_dispatch:
 
@@ -35,17 +33,13 @@ jobs:
       - uses: astral-sh/setup-uv@v7
 
       - name: Build
-        run: |
-          uv run pipeline/intel/build.py
-          uv run pipeline/cascadia/build.py
+        run: uv run pipeline/build.py
 
       - name: Fontes do repositório iguais ao build
-        run: git diff --exit-code --stat -- rnetonetmono-one rnetonetmono-cascadia
+        run: git diff --exit-code --stat -- rnetonetmono
 
       - name: Valida
-        run: |
-          uv run pipeline/intel/validate.py
-          uv run pipeline/cascadia/validate.py
+        run: uv run pipeline/validate.py
 
       - name: Versão (data)
         id: version
@@ -54,45 +48,31 @@ jobs:
           existing=$(git ls-remote --tags --refs origin "refs/tags/v$date*" | awk -F/ '{print $3}')
           version="$date"; n=1
           while grep -qx "v$version" <<< "$existing"; do n=$((n + 1)); version="$date.$n"; done
-          intel=$(uv run --with fonttools==4.67.0 python -c "from fontTools.ttLib import TTFont; import re; print(re.search(r'\d+\.\d+', TTFont('sources/intel/IntelOneMono-Regular.ttf')['name'].getDebugName(5)).group(0))")
-          cascadia=$(grep -o 'Cascadia v[0-9.]*' sources/cascadia/SOURCES.md | head -1 | cut -d' ' -f2)
+          cascadia=$(grep -o 'Cascadia v[0-9.]*' sources/SOURCES.md | head -1 | cut -d' ' -f2)
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "intel=$intel" >> "$GITHUB_OUTPUT"
           echo "cascadia=$cascadia" >> "$GITHUB_OUTPUT"
 
-      - name: Zips (só fontes e licença)
+      - name: Zip (só fontes e licença)
         run: |
-          v="${{ steps.version.outputs.version }}"
-          pack() {  # família, licença
-            dir="$1-$v"; mkdir "$dir"
-            cp "$1"/*.ttf "$dir"/
-            cp "$2" "$dir"/   # a licença tem de acompanhar as fontes
-            (cd "$dir" && sha256sum *.ttf > SHA256SUMS)
-            zip -r "$dir.zip" "$dir"; unzip -l "$dir.zip"
-          }
-          pack rnetonetmono-one sources/intel/OFL.txt
-          pack rnetonetmono-cascadia sources/cascadia/LICENSE
+          dir="rnetonetmono-${{ steps.version.outputs.version }}"
+          mkdir "$dir"
+          cp rnetonetmono/*.ttf "$dir"/
+          cp sources/LICENSE "$dir"/   # a licença tem de acompanhar as fontes
+          (cd "$dir" && sha256sum *.ttf > SHA256SUMS)
+          zip -r "$dir.zip" "$dir"
+          unzip -l "$dir.zip"
 
       - name: Publica
         uses: softprops/action-gh-release@v3
         with:
           tag_name: v${{ steps.version.outputs.version }}
           target_commitish: ${{ github.sha }}
-          name: rnetonetmono ${{ steps.version.outputs.version }} (Intel One Mono ${{ steps.version.outputs.intel }}, Cascadia ${{ steps.version.outputs.cascadia }})
+          name: rnetonetmono ${{ steps.version.outputs.version }} (Cascadia Mono ${{ steps.version.outputs.cascadia }})
           make_latest: true
-          files: |
-            rnetonetmono-one-${{ steps.version.outputs.version }}.zip
-            rnetonetmono-cascadia-${{ steps.version.outputs.version }}.zip
+          files: rnetonetmono-${{ steps.version.outputs.version }}.zip
           body: |
-            Duas famílias:
-
-            - **rnetonetmono-one**: Intel One Mono ${{ steps.version.outputs.intel }} renomeado, os oito
-              estilos (Light, Regular, Medium e Bold, cada um com itálico). Só os nomes mudam (e sai a
-              assinatura digital da Intel); contornos, hinting VTT da Intel, ligaduras e métricas são
-              os do original, byte a byte. Licença: SIL OFL 1.1 com nome reservado "Intel".
-            - **rnetonetmono-cascadia**: Cascadia Mono ${{ steps.version.outputs.cascadia }} variável,
-              instanciado com o hinting VTT da Microsoft: Regular = SemiLight (350), Bold = Regular
-              (400), com itálicos, e zero cortado (ss19) de fábrica. Licença: SIL OFL 1.1 com nome
-              reservado "Cascadia Code".
+            Cascadia Mono ${{ steps.version.outputs.cascadia }} variável, instanciado com o hinting VTT da
+            Microsoft: Regular = SemiLight (350), Bold = Regular (400), com itálicos, e zero cortado
+            (ss19) de fábrica. Licença: SIL OFL 1.1 com nome reservado "Cascadia Code" (`LICENSE` no zip).
 
             Commit: ${{ github.sha }}

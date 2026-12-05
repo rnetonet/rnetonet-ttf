@@ -2,10 +2,10 @@
 # requires-python = ">=3.12"
 # dependencies = ["fonttools==4.67.0"]
 # ///
-"""Gera a família estática `rnetonetmono-cascadia`, a partir do Cascadia Mono variável.
+"""Gera a família estática `rnetonetmono`, a partir do Cascadia Mono variável.
 
 Quatro arquivos (Regular, Italic, Bold, Bold Italic), instanciados da fonte variável do Cascadia
-Mono em `sources/cascadia/` em pesos que a Microsoft nomeia:
+Mono em `sources/` em pesos que a Microsoft nomeia:
 
     Regular = SemiLight (wght 350)      Bold = Regular (wght 400)
 
@@ -37,7 +37,7 @@ Fora isso, só metadados mudam:
 O build é reprodutível: datas do `head` mantidas e o reempacotador do HarfBuzz desligado.
 
 Uso:
-    uv run pipeline/cascadia/build.py
+    uv run pipeline/build.py
 """
 
 from __future__ import annotations
@@ -49,12 +49,10 @@ from dataclasses import dataclass
 from fontTools.ttLib import TTFont
 from fontTools.varLib import instancer
 
-REPO = pathlib.Path(__file__).resolve().parents[2]
-SRC_DIR = REPO / "sources" / "cascadia"
+REPO = pathlib.Path(__file__).resolve().parents[1]
+SRC_DIR = REPO / "sources"
 SOURCES = {False: "CascadiaMono.ttf", True: "CascadiaMonoItalic.ttf"}  # itálico?
-FAMILIES = {
-    "rnetonetmono-cascadia": (350, 400)
-}  # família: (peso de origem do Regular, do Bold)
+FAMILIES = {"rnetonetmono": (350, 400)}  # família: (peso de origem do Regular, do Bold)
 FROZEN_FEATURES = ("ss19",)  # conjuntos estilísticos ligados de fábrica
 EMPTIED_FEATURES = ("ss19", "zero")  # passariam a desfazer a troca
 KEPT_NAMES = (0, 5, 8, 9, 11, 12, 13, 14)
@@ -189,9 +187,7 @@ def rebrand(font: TTFont, cut: Cut) -> None:
 def main() -> int:
     for cut in cuts():
         if not cut.source.exists():
-            sys.exit(
-                f"falta {cut.source}; rode `uv run pipeline/cascadia/update_sources.py`"
-            )
+            sys.exit(f"falta {cut.source}; rode `uv run pipeline/update_sources.py`")
         font = instantiate(cut)
         freeze(font)
         rebrand(font, cut)
