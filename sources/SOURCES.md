@@ -2,7 +2,7 @@
 
 Cascadia v2407.24, copiado byte a byte de https://github.com/microsoft/cascadia-code/releases/tag/v2407.24
 (`CascadiaCode-2407.24.zip`, pasta `ttf/`) e da árvore da tag (`LICENSE`).
-Atualizado por `pipeline/cascadia/update_sources.py`; não edite à mão.
+Atualizado por `pipeline/update_sources.py`; não edite à mão.
 
 | Arquivo | SHA-256 |
 |---|---|

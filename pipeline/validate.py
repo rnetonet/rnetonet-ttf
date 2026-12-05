@@ -2,7 +2,7 @@
 # requires-python = ">=3.12"
 # dependencies = ["fonttools==4.67.0", "freetype-py==2.5.1", "uharfbuzz==0.53.3", "numpy"]
 # ///
-"""Confere a família estática `rnetonetmono-cascadia` contra a fonte variável de origem.
+"""Confere a família estática `rnetonetmono` contra a fonte variável de origem.
 
 As comparações usam a variável com o ss19 ligado: no estático, o glifo `zero` tem de ser o
 `zero.zero` da variável e vice-versa (ver `build.freeze`). Para cada um dos quatro arquivos, falha (saída diferente de zero) se:
@@ -32,7 +32,7 @@ As comparações usam a variável com o ss19 ligado: no estático, o glifo `zero
    `DSIG`.
 
 Uso:
-    uv run pipeline/cascadia/validate.py
+    uv run pipeline/validate.py
 """
 
 from __future__ import annotations

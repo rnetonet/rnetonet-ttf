@@ -2,7 +2,7 @@
 # requires-python = ">=3.12"
 # dependencies = []
 # ///
-"""Copia o Cascadia Mono variável mais recente para `sources/cascadia/`.
+"""Copia o Cascadia Mono variável mais recente para `sources/`.
 
 Acha a maior tag `vAAMM.DD` de github.com/microsoft/cascadia-code com `git ls-remote` (sem
 token), baixa o zip desse release e copia byte a byte as duas fontes variáveis usadas no build,
@@ -11,12 +11,12 @@ mais a licença da árvore da mesma tag:
     ttf/CascadiaMono.ttf    ttf/CascadiaMonoItalic.ttf    LICENSE
 
 Usa as variáveis, não as estáticas do zip: as estáticas são hintadas com ttfautohint, e as
-variáveis trazem o hinting VTT da Microsoft. Reescreve `sources/cascadia/SOURCES.md` com a versão
+variáveis trazem o hinting VTT da Microsoft. Reescreve `sources/SOURCES.md` com a versão
 e o SHA-256 de cada arquivo.
 
 Uso:
-    uv run pipeline/cascadia/update_sources.py            # release mais recente
-    uv run pipeline/cascadia/update_sources.py v2407.24   # uma tag específica
+    uv run pipeline/update_sources.py            # release mais recente
+    uv run pipeline/update_sources.py v2407.24   # uma tag específica
 """
 
 from __future__ import annotations
@@ -30,8 +30,8 @@ import sys
 import urllib.request
 import zipfile
 
-REPO = pathlib.Path(__file__).resolve().parents[2]
-SRC_DIR = REPO / "sources" / "cascadia"
+REPO = pathlib.Path(__file__).resolve().parents[1]
+SRC_DIR = REPO / "sources"
 UPSTREAM = "https://github.com/microsoft/cascadia-code"
 FONTS = ("CascadiaMono.ttf", "CascadiaMonoItalic.ttf")
 TAG = re.compile(r"^v(\d+)\.(\d+)$")
@@ -67,7 +67,7 @@ def main() -> int:
     if not TAG.match(tag):
         sys.exit(f"não é uma tag de release: {tag}")
     if tag == current_tag() and all((SRC_DIR / f).exists() for f in FONTS):
-        print(f"sources/cascadia/ já tem o Cascadia {tag}: já está atualizado")
+        print(f"sources/ já tem o Cascadia {tag}: já está atualizado")
         return 0
 
     archive = zipfile.ZipFile(
@@ -88,11 +88,11 @@ def main() -> int:
     (SRC_DIR / "SOURCES.md").write_text(
         f"# Fontes de origem\n\nCascadia {tag}, copiado byte a byte de {UPSTREAM}/releases/tag/{tag}\n"
         f"(`CascadiaCode-{tag[1:]}.zip`, pasta `ttf/`) e da árvore da tag (`LICENSE`).\n"
-        "Atualizado por `pipeline/cascadia/update_sources.py`; não edite à mão.\n\n"
+        "Atualizado por `pipeline/update_sources.py`; não edite à mão.\n\n"
         "| Arquivo | SHA-256 |\n|---|---|\n" + "\n".join(rows) + "\n",
         encoding="utf-8",
     )
-    print(f"sources/cascadia/ agora tem o Cascadia {tag}")
+    print(f"sources/ agora tem o Cascadia {tag}")
     return 0
 
 
