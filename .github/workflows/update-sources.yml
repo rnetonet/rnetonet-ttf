@@ -1,6 +1,7 @@
 name: update-sources
 
-# Uma vez por semana confere se os TTFs de github.com/intel/intel-one-mono mudaram. Se mudaram,
+# Uma vez por semana confere se o Intel One Mono (main de github.com/intel/intel-one-mono) ou o
+# Cascadia Mono (último release de github.com/microsoft/cascadia-code) mudaram. Se mudaram,
 # atualiza sources/, regera e valida, e abre um pull request; o merge publica um release.
 
 on:
@@ -20,19 +21,23 @@ jobs:
 
       - uses: astral-sh/setup-uv@v7
 
-      - name: Baixa o Intel One Mono atual
-        run: uv run pipeline/update_sources.py
+      - name: Baixa as fontes de origem atuais
+        run: |
+          uv run pipeline/intel/update_sources.py
+          uv run pipeline/cascadia/update_sources.py
 
       - name: Regera se as fontes mudaram
         id: changed
         run: |
-          if git diff --quiet -- sources/*.ttf sources/OFL.txt; then
+          if git diff --quiet -- sources; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
           else
-            uv run pipeline/build.py
-            uv run pipeline/validate.py
+            uv run pipeline/intel/build.py
+            uv run pipeline/cascadia/build.py
+            uv run pipeline/intel/validate.py
+            uv run pipeline/cascadia/validate.py
             echo "changed=true" >> "$GITHUB_OUTPUT"
-            echo "commit=$(grep -o 'commit `[0-9a-f]*`' sources/SOURCES.md | tr -d '`' | cut -d' ' -f2 | cut -c1-12)" >> "$GITHUB_OUTPUT"
+            echo "stamp=$(date +%Y%m%d)" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Abre o pull request
@@ -40,12 +45,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          commit="${{ steps.changed.outputs.commit }}"
-          branch="intel/$commit"
+          branch="fontes/${{ steps.changed.outputs.stamp }}"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git switch -c "$branch"
-          git add sources rnetonetmono
-          git commit -m "Intel One Mono em $commit"
+          git add sources rnetonetmono-one rnetonetmono-cascadia
+          git commit -m "Fontes de origem atualizadas ($(git diff --cached --name-only -- sources | cut -d/ -f2 | sort -u | tr '\n' ' '))"
           git push -u origin "$branch"
-          gh pr create --title "Intel One Mono em $commit" --body "As fontes do Intel One Mono mudaram; regeradas e validadas pelo update-sources."
+          gh pr create --title "Fontes de origem atualizadas" --body "O Intel One Mono ou o Cascadia Mono mudaram; regerados e validados pelo update-sources."

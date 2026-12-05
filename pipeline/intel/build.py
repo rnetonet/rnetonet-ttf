@@ -2,14 +2,14 @@
 # requires-python = ">=3.12"
 # dependencies = ["fonttools==4.67.0"]
 # ///
-"""Gera o `rnetonetmono`: os oito TTFs do Intel One Mono, renomeados.
+"""Gera o `rnetonetmono-one`: os oito TTFs do Intel One Mono, renomeados.
 
-    sources/IntelOneMono-<Estilo>.ttf  ->  rnetonetmono/rnetonetmono-<Estilo>.ttf
+    sources/intel/IntelOneMono-<Estilo>.ttf  ->  rnetonetmono-one/rnetonetmono-one-<Estilo>.ttf
 
 Estilos: Light, Regular, Medium e Bold, cada um com itálico, como no original.
 
-Só um rebranding. Em cada registro da tabela `name`, "Intel One Mono" vira "rnetonetmono" e
-"IntelOneMono" vira "rnetonetmono" (família, estilo, nome completo, nome PostScript, ID único,
+Só um rebranding. Em cada registro da tabela `name`, "Intel One Mono" e "IntelOneMono"
+viram "rnetonetmono-one" (família, estilo, nome completo, nome PostScript, ID único,
 família tipográfica). Copyright (0), licença (13) e URL da licença (14) ficam como estão, como a
 OFL exige. A tabela `DSIG` sai: a assinatura digital da Intel deixa de valer assim que qualquer
 byte muda, e uma assinatura inválida é pior do que nenhuma.
@@ -18,10 +18,11 @@ Contornos, hinting (VTT, feito à mão pela Intel), ligaduras, métricas, pesos 
 ficam byte a byte iguais; `validate.py` confere. O build é reprodutível: as datas do `head`
 são as do original.
 
-A licença reserva o nome "Intel" (Reserved Font Name): nenhum nome da fonte pode mantê-lo.
+A licença reserva o nome "Intel" (Reserved Font Name): nenhum nome da fonte pode mantê-lo, nem
+como parte de outra palavra (por isso "-one", e não "-intelone").
 
 Uso:
-    uv run pipeline/build.py
+    uv run pipeline/intel/build.py
 """
 
 from __future__ import annotations
@@ -31,9 +32,9 @@ import sys
 
 from fontTools.ttLib import TTFont
 
-REPO = pathlib.Path(__file__).resolve().parent.parent
-SRC_DIR = REPO / "sources"
-FAMILY = "rnetonetmono"
+REPO = pathlib.Path(__file__).resolve().parents[2]
+SRC_DIR = REPO / "sources" / "intel"
+FAMILY = "rnetonetmono-one"
 OUT_DIR = REPO / FAMILY
 UPSTREAM_FAMILY, UPSTREAM_PS = "Intel One Mono", "IntelOneMono"
 STYLES = (
@@ -76,7 +77,7 @@ def main() -> int:
     for style in STYLES:
         src = source_path(style)
         if not src.exists():
-            sys.exit(f"falta {src}; rode `uv run pipeline/update_sources.py`")
+            sys.exit(f"falta {src}; rode `uv run pipeline/intel/update_sources.py`")
         font = TTFont(
             src, recalcTimestamp=False
         )  # datas do original: build reprodutível
