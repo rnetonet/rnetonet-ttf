@@ -2,15 +2,15 @@
 # requires-python = ">=3.12"
 # dependencies = []
 # ///
-"""Copia os TTFs atuais do Intel One Mono para `sources/`.
+"""Copia os TTFs atuais do Intel One Mono para `sources/intel/`.
 
 Resolve a ponta do branch `main` de github.com/intel/intel-one-mono com `git ls-remote` (sem
 token) e baixa, byte a byte, desse commit exato os oito `fonts/intel-one-mono-ttf/*.ttf` e o
-`OFL.txt`. Depois reescreve `sources/SOURCES.md` com o commit e o SHA-256 de cada arquivo.
+`OFL.txt`. Depois reescreve `sources/intel/SOURCES.md` com o commit e o SHA-256 de cada arquivo.
 
 Uso:
-    uv run pipeline/update_sources.py           # main como está agora
-    uv run pipeline/update_sources.py <commit>  # um commit específico
+    uv run pipeline/intel/update_sources.py           # main como está agora
+    uv run pipeline/intel/update_sources.py <commit>  # um commit específico
 """
 
 from __future__ import annotations
@@ -22,8 +22,8 @@ import subprocess
 import sys
 import urllib.request
 
-REPO = pathlib.Path(__file__).resolve().parent.parent
-SRC_DIR = REPO / "sources"
+REPO = pathlib.Path(__file__).resolve().parents[2]
+SRC_DIR = REPO / "sources" / "intel"
 UPSTREAM = "https://github.com/intel/intel-one-mono"
 RAW = "https://raw.githubusercontent.com/intel/intel-one-mono"
 STYLES = (
@@ -78,7 +78,7 @@ def write_sources(commit: str, files: dict[str, bytes]) -> bool:
     (SRC_DIR / "SOURCES.md").write_text(
         "# Fontes de origem\n\n"
         f"Intel One Mono, copiado byte a byte de {UPSTREAM} no commit `{commit}`.\n"
-        "Atualizado por `pipeline/update_sources.py`; não edite à mão.\n\n"
+        "Atualizado por `pipeline/intel/update_sources.py`; não edite à mão.\n\n"
         "| Arquivo | Caminho no original | SHA-256 |\n|---|---|---|\n" + rows + "\n",
         encoding="utf-8",
     )
@@ -92,9 +92,9 @@ def main() -> int:
     files = {name: fetch(f"{RAW}/{commit}/{path}") for name, path in FILES.items()}
     changed = write_sources(commit, files)
     print(
-        f"sources/ agora tem o Intel One Mono em {commit}"
+        f"sources/intel/ agora tem o Intel One Mono em {commit}"
         if changed
-        else "sources/ já está atualizado"
+        else "sources/intel/ já está atualizado"
     )
     return 0
 

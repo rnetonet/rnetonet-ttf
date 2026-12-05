@@ -1,7 +1,7 @@
 # Fontes de origem
 
 Intel One Mono, copiado byte a byte de https://github.com/intel/intel-one-mono no commit `40cd758a4a4f0178ef22d1f98837734325c4ab07`.
-Atualizado por `pipeline/update_sources.py`; não edite à mão.
+Atualizado por `pipeline/intel/update_sources.py`; não edite à mão.
 
 | Arquivo | Caminho no original | SHA-256 |
 |---|---|---|

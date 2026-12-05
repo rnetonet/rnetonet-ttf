@@ -2,7 +2,7 @@
 # requires-python = ">=3.12"
 # dependencies = ["fonttools==4.67.0"]
 # ///
-"""Confere o `rnetonetmono` gerado contra o Intel One Mono de origem.
+"""Confere o `rnetonetmono-one` gerado contra o Intel One Mono de origem.
 
 Para cada um dos oito arquivos, falha (saída diferente de zero) se:
 
@@ -12,13 +12,13 @@ Para cada um dos oito arquivos, falha (saída diferente de zero) se:
 2. no `head` mudar algo além do checksum (recalculado ao salvar); as datas são as do original;
 3. a `DSIG` continuar na fonte;
 4. algum registro de nome não for exatamente o do original com "Intel One Mono" e
-   "IntelOneMono" trocados por "rnetonetmono", ou se os registros 0, 13 e 14 (copyright e
+   "IntelOneMono" trocados por "rnetonetmono-one", ou se os registros 0, 13 e 14 (copyright e
    licença) mudarem;
 5. "Intel" (nome reservado pela licença) aparecer em algum nome fora do copyright e da licença,
-   ou se família, nome completo e nome PostScript não começarem por "rnetonetmono".
+   ou se família, nome completo e nome PostScript não começarem por "rnetonetmono-one".
 
 Uso:
-    uv run pipeline/validate.py
+    uv run pipeline/intel/validate.py
 """
 
 from __future__ import annotations
